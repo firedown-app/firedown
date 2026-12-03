@@ -2418,6 +2418,23 @@ live in `requests.js` and are pinned end-to-end by
 `scripts/webrequests-smoke.mjs` (the `e2e:` section drives the REAL recorded
 listeners with a stubbed `filterResponseData`).
 
+- **A media or document request answered with a page or data is refused**
+  (`pageAnswerRefusal`, inside `validateAndClassify` after the early
+  refusals and before the URL classification; `validateAndClassify` returns
+  the refusal reason, `null` when admitted). `media:html`: a `media` request
+  whose URL names no file type (`getTypeFromUrl`), answered `text/html`,
+  `application/xhtml…` or JSON (`isJsonType`: `application/json`,
+  `text/json`, any `+json`) — a `<video>` whose emptied `src` resolved to the
+  page, a player's media request answered with a JSON error. A URL WITH a
+  media ending stays (a misconfigured server labels real `.mp4`s
+  `text/html`), and `text/plain` is never refused (extensionless playlists).
+  `document:html`: a `main_frame`/`sub_frame` answered as HTML, XHTML or
+  JSON — a page whose address looks like a file (`/wiki/File:clip.webm`, a
+  share page at `…/clip.MP4`) used to be listed by its address and saved as
+  HTML; a media file opened as the tab's own document (`video/*`, a
+  playlist) is still listed. The manifest body-sniff (xhr/other, skips the
+  classifier) is unaffected. Ported from Vukko's catch engine; pinned by the
+  smoke's `decide:` page-or-data checks (seven fail with the rule removed).
 - **One response, one emit, and the blocking listeners are type-scoped** —
   see rules (3)–(6) under "Background-page state must be BOUNDED" (the
   `hub:` section of the smoke pins them: a response seen by both response

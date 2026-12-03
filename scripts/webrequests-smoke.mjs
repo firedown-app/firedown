@@ -1980,6 +1980,27 @@ expect(!matchInParserBlocklist("https://e-cdns-images.dzcdn.net/images/cover/x/5
     const r2 = decide(wire("d-dup", "https://media.example/clips/dup.mp4"), "onResponseStarted");
     expect(r.action === "emit" && r2.action === "reject" && r2.reason === "already-emitted" && __requestRecord("d-dup")?.emittedUrl === "https://media.example/clips/dup.mp4",
       "decide: a decision to emit claims the chain; the other listener's copy is rejected");
+    // A media or document request whose answer is a page or data.
+    r = decide(wire("d-mh1", "https://site.example/watch/123", { responseHeaders: ct("text/html; charset=utf-8", 5000) }));
+    expect(r.action === "reject" && r.reason === "media:html", `decide: an extensionless media request answered with HTML is refused (got ${JSON.stringify(r)})`);
+    r = decide(wire("d-mh2", "https://site.example/watch/123", { responseHeaders: ct("application/json", 80) }));
+    expect(r.action === "reject" && r.reason === "media:html", "decide: the same request answered with JSON is refused");
+    r = decide(wire("d-mh3", "https://site.example/watch/123", { responseHeaders: ct("application/problem+json", 80) }));
+    expect(r.action === "reject" && r.reason === "media:html", "decide: a +json answer is refused as JSON");
+    r = decide(wire("d-mh4", "https://site.example/watch/123", { responseHeaders: ct("application/xhtml+xml", 900) }));
+    expect(r.action === "reject" && r.reason === "media:html", "decide: an XHTML answer is refused");
+    r = decide(wire("d-mh5", "https://cdn.example/a.mp4", { responseHeaders: ct("text/html", 5000) }));
+    expect(r.action === "emit", "decide: a media request with a media ending stays a candidate when mislabelled text/html");
+    r = decide(wire("d-mh6", "https://cdn.example/live/stream", { responseHeaders: ct("text/plain", 300) }));
+    expect(r.action === "emit", `decide: an extensionless media request answered text/plain is not refused (a playlist may come this way) (got ${JSON.stringify(r)})`);
+    r = decide(wire("d-dh1", "https://wiki.example/wiki/File:clip.webm", { type: "sub_frame", responseHeaders: ct("text/html; charset=UTF-8", 9000) }));
+    expect(r.action === "reject" && r.reason === "document:html", "decide: a sub_frame document at a media-looking address answered as HTML is refused");
+    r = decide(wire("d-dh2", "https://share.example/s/DJI_0003.MP4", { type: "main_frame", responseHeaders: ct("text/html", 9000) }));
+    expect(r.action === "reject" && r.reason === "document:html", "decide: a main_frame share page named like a file is refused");
+    r = decide(wire("d-dh3", "https://api.example/v1/clip.mp4", { type: "main_frame", responseHeaders: ct("application/json", 90) }));
+    expect(r.action === "reject" && r.reason === "document:html", "decide: a document answered with JSON is refused");
+    r = decide(wire("d-dh4", "https://cdn.example/movie.mp4", { type: "main_frame", responseHeaders: ct("video/mp4", 1000) }));
+    expect(r.action === "emit", "decide: a media file opened as the tab's document is still listed");
     r = decide(wire("d-sniff", "https://cdn.example/play/stream", { type: "xmlhttprequest", responseHeaders: ct("text/html", 500) }), "manifestSniff", true);
     expect(r.action === "emit", "decide: skipClassify (the manifest body-sniff's proven manifest) bypasses the classifier only");
   } finally {

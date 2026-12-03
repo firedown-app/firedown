@@ -517,23 +517,62 @@ function isParserOwnedRequest(requestId) {
   return !!(rec && rec.parserOwned);
 }
 
+// A JSON content type: application/json, text/json, or any `+json` type
+// (application/problem+json, application/ld+json…). Parameters are ignored.
+function isJsonType(contentType) {
+  const ct = (contentType || '').toLowerCase().split(';')[0].trim();
+  return ct === 'application/json' || ct === 'text/json' || /^[a-z0-9.+-]+\/[a-z0-9.+-]*\+json$/.test(ct);
+}
+
+// A response that is a PAGE or DATA where the request asked for media or was
+// a document. Returns the refusal reason, or null.
+//   - media:html — a `media` request whose URL names no file type, answered
+//     with HTML, XHTML or JSON. A <video> whose src was emptied resolves to the
+//     page's own address, so its "media" response is the page; a player's
+//     media request answered with a JSON error is the same case. Only without
+//     a file ending: a misconfigured server can label a real .mp4 text/html.
+//     text/plain is not refused: playlists without an extension come that way.
+//   - document:html — a tab's or frame's document answered as HTML, XHTML or
+//     JSON. A page whose address looks like a media file (`/wiki/File:x.webm`,
+//     a share page at `…/clip.MP4`) is a page, and saving it saves HTML. Any
+//     other document type stays: a media file opened as the tab's own document
+//     (video/*, audio/*, a playlist) is still listed.
+// The manifest body-sniff (xhr/other only) never reaches this: a playlist
+// served as text/html is proven by its bytes and skips the classifier.
+function pageAnswerRefusal(data) {
+  const { url, type, responseHeaders } = data;
+  if (type === 'media' && !getTypeFromUrl(url)) {
+    const ct = (getHeader(responseHeaders, 'content-type') || '').toLowerCase();
+    if (/text\/html|application\/xhtml/.test(ct) || isJsonType(ct)) return 'media:html';
+  }
+  if (type === 'main_frame' || type === 'sub_frame') {
+    const ct = (getHeader(responseHeaders, 'content-type') || '').toLowerCase();
+    if (/text\/html|application\/xhtml\+xml/.test(ct) || isJsonType(ct)) return 'document:html';
+  }
+  return null;
+}
+
+// The catcher's admission test. Returns null when the response is admitted
+// (data.type / data.url normalised for the emit), else the reason it is
+// refused: 'media:html' / 'document:html' (pageAnswerRefusal), 'classify' for
+// every other refusal.
 function validateAndClassify(data) {
   const { url, type, responseHeaders } = data;
   const interesting = isInteresting(url, type);
 
   if (!url || !/^https?:/i.test(url)) {
     if (interesting) dlog('reject:non-http', url);
-    return false;
+    return 'classify';
   }
 
   if (type === 'websocket' || type === 'web_manifest') {
     if (interesting) dlog('reject:ws-manifest', url);
-    return false;
+    return 'classify';
   }
 
   if (RegexMap.matchInRegex(url)) {
     if (interesting) dlog('reject:regex-block', url);
-    return false;
+    return 'classify';
   }
 
   // Parser-dedup (the cardinal rule): a site with a dedicated parser is captured
@@ -544,13 +583,19 @@ function validateAndClassify(data) {
   if (ParserBlock.matchInParserBlocklist(url)) {
     if (isRedirectStatus(data.statusCode)) markParserOwnedRequest(data);
     if (interesting) dlog('reject:parser-block', url);
-    return false;
+    return 'classify';
   }
   // The REDIRECT TARGET of a parser-owned URL is that same parser-owned media
   // (see parserOwnedRequests) — under a host the block-list need not know.
   if (isParserOwnedRequest(data.requestId)) {
     if (interesting) dlog('reject:parser-block-redirect', url);
-    return false;
+    return 'classify';
+  }
+
+  const pageAnswer = pageAnswerRefusal(data);
+  if (pageAnswer) {
+    if (interesting) dlog(`reject:${pageAnswer}`, url, 'type=', type, 'content-type=', getHeader(responseHeaders, 'content-type'));
+    return pageAnswer;
   }
 
   if (type === 'media' || type === 'imageset' || type === 'image') {
@@ -560,11 +605,11 @@ function validateAndClassify(data) {
     // disguised streams (m3u8/mpd served as text/*, octet-stream) still pass.
     if ((type === 'image' || type === 'imageset') && isNonImageBeacon(url, responseHeaders)) {
       if (interesting) dlog('reject:image-beacon', url, 'content-type=', getHeader(responseHeaders, 'content-type'));
-      return false;
+      return 'classify';
     }
     const ok = classifyByUrl(data);
     if (interesting && !ok) dlog('reject:classifyByUrl(media/image)', url, 'type=', type);
-    return ok;
+    return ok ? null : 'classify';
   }
 
   if (type === 'xmlhttprequest') {
@@ -573,12 +618,12 @@ function validateAndClassify(data) {
       const ct = getHeader(responseHeaders, 'content-type');
       dlog('reject:classifyXhr', url, 'content-type=', ct);
     }
-    return ok;
+    return ok ? null : 'classify';
   }
 
   const ok = classifyByUrl(data);
   if (interesting && !ok) dlog('reject:classifyByUrl(fallback)', url, 'type=', type);
-  return ok;
+  return ok ? null : 'classify';
 }
 
 function classifyByUrl(data) {
@@ -752,8 +797,9 @@ function decideCapture(data, listenerName, skipClassify = false) {
   // header/extension classifier — which correctly rejects it (no media
   // extension, lied-about text/html mime) — must be bypassed for it. data.type
   // is set to 'media' by the caller, so it rides the normal media-capture path.
-  if (!skipClassify && !validateAndClassify(data)) {
-    return reject('classify');
+  if (!skipClassify) {
+    const refusal = validateAndClassify(data);
+    if (refusal) return reject(refusal);
   }
 
   // A REDIRECT is not a response to capture. webRequest fires
