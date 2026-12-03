@@ -1121,6 +1121,80 @@ const { __setVimeoMasterGraceMs } = await import(pathToFileURL(join(parserDir, "
 }
 
 // ---------------------------------------------------------------------------
+// Kick VODs — the page document's declarations on a load, the player's own
+// playback answer on an in-app navigation (shapes from a HAR, 2026-12).
+// ---------------------------------------------------------------------------
+{
+    const VID = "01a238b4-0000-73ac-beeb-41f26c874180";
+    const PREFIX = "https://stream.kick.com/abc123/ivs/v1/111/Chan/2026/12/2/21/41/RecId";
+    const MASTER = `${PREFIX}/media/hls/master.m3u8`;
+    const page = `https://kick.com/somestreamer/videos/${VID}`;
+    const ld = { "@context": "https://schema.org", "@graph": [
+        { "@type": "VideoObject", "@id": `${page}#video`, url: page, name: "Decorating &amp; more",
+          thumbnailUrl: [`https://web.kick.com/api/v1/videos/${VID}/thumbnail.jpeg`], duration: "PT7H32M31S",
+          contentUrl: MASTER, creator: { "@id": "https://kick.com/somestreamer#person" } },
+        { "@type": "Person", "@id": "https://kick.com/somestreamer#person", name: "SomeStreamer" },
+    ] };
+    const doc = `<html><head><meta property="og:url" content="${page}"/><meta property="og:video" content="${MASTER}"/>`
+        + `<script type="application/ld+json">${JSON.stringify(ld)}</script></head><body></body></html>`;
+    const vod = await drive(page, "main_frame", 61, "kickVodDoc", doc);
+    check("kick vod: the page document emits the recording's master, once", vod.emits.length === 1 && vod.emits[0].msg.type === "hls-master",
+        JSON.stringify(vod.emits.map(e => e.msg.type)));
+    if (vod.emits.length === 1) {
+        const m = vod.emits[0].msg;
+        check("kick vod: titled by the video, credited to the channel, page origin, poster, duration",
+            m.url === MASTER && m.name === "Decorating & more" && m.description === "SomeStreamer" && m.origin === page
+                && m.img === `https://web.kick.com/api/v1/videos/${VID}/thumbnail.jpeg` && m.duration === 27151000,
+            JSON.stringify([m.url, m.name, m.description, m.origin, m.img, m.duration]));
+    }
+
+    const playbackBody = (id, extra = {}) => JSON.stringify({
+        playback_url: { live: "", vod: `https://web.kick.com/api/v1/stream/manifest.m3u8?init=x`,
+            vod_session: "https://web.kick.com/api/v1/stream/vod_session?init=x",
+            thumbnail: `${PREFIX}/media/thumbnails/thumbnail-sheet-{index}.webp` },
+        video_session: { video_id: id, video_stream_status: "vod", video_title: "Decorating My Room", video_series: "SomeStreamer",
+            video_duration: 27151, ...extra },
+    });
+    // The player's POST: drive() sends GET, so the listener is fed by hand.
+    async function playback(id, tabId, requestId, body, urlPath = `somestreamer/videos/${id}`) {
+        const url = `https://web.kick.com/api/v1/stream/${id}/playback`;
+        const before = nativeSent.length;
+        const reqBody = new TextEncoder().encode(JSON.stringify({ video_session: { page_type: "video", url_path: urlPath } }));
+        const matching = listenersMatching(url, "xmlhttprequest");
+        for (const r of matching) r.fn({ url, type: "xmlhttprequest", tabId, requestId, method: "POST", requestBody: { raw: [{ bytes: reqBody.buffer }] } });
+        const f = filters.get(requestId);
+        if (f) { f.ondata({ data: new TextEncoder().encode(body).buffer }); f.onstop(); }
+        await new Promise(r => setTimeout(r, 60));
+        return nativeSent.slice(before).filter(isCapture);
+    }
+    let pb = await playback(VID, 61, "kickVodPb1", playbackBody(VID));
+    check("kick vod: the player's playback answer after the document adds nothing", pb.length === 0, pb.length);
+
+    const VID2 = "01a238b4-1111-73ac-beeb-41f26c874180";
+    pb = await playback(VID2, 61, "kickVodPb2", playbackBody(VID2));
+    check("kick vod: an in-app navigation is captured from the playback answer", pb.length === 1 && pb[0].msg.type === "hls-master", pb.length);
+    if (pb.length === 1) {
+        const m = pb[0].msg;
+        check("kick vod: playback — master from the recording prefix, page origin from url_path, s → ms",
+            m.url === MASTER && m.origin === `https://kick.com/somestreamer/videos/${VID2}` && m.name === "Decorating My Room"
+                && m.description === "SomeStreamer" && m.duration === 27151000,
+            JSON.stringify([m.url, m.origin, m.name, m.description, m.duration]));
+    }
+    pb = await playback(VID2, 62, "kickVodPb3", playbackBody(VID2));
+    check("per-tab: kick vod — the same video in a second tab still captures", pb.length === 1 && pb[0].msg.tabId === 62, pb.length);
+
+    const VID3 = "01a238b4-2222-73ac-beeb-41f26c874180";
+    pb = await playback(VID3, 63, "kickVodPb4", playbackBody(VID3, { video_stream_status: "live" }));
+    check("kick vod: a live channel's playback answer is left to the channel path", pb.length === 0, pb.length);
+    pb = await playback(VID3, 63, "kickVodPb5", playbackBody(VID3, { video_id: VID2 }));
+    check("kick vod: an answer naming another video is ignored", pb.length === 0, pb.length);
+
+    const VID4 = "01a238b4-3333-73ac-beeb-41f26c874180";
+    const bare = await drive(`https://kick.com/somestreamer/videos/${VID4}`, "main_frame", 64, "kickVodDoc2", "<html><head><title>x</title></head></html>");
+    check("kick vod: a document that names no master emits nothing", bare.emits.length === 0, bare.emits.length);
+}
+
+// ---------------------------------------------------------------------------
 // Twitch (clip via GQL; live via the metadata↔CDN-master rendezvous)
 // ---------------------------------------------------------------------------
 {

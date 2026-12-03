@@ -1408,6 +1408,33 @@ BEFORE `isOwnRequest`: the own-request marks match by prefix, and our pending
 `/channels/<slug>` mark would swallow the page's `/channels/<slug>/playback-url`.
 Pinned by `parsers-replay.mjs` (`kick home:`; the order mutant fails two).
 
+**Kick VODs are read from what the page declares, not from an API the
+parser calls** (`listenerKickVodDocument` / `listenerKickPlayback`). The
+player stopped asking `kick.com/api/v1/video/<uuid>` (the parser's old
+fetch): it POSTs `web.kick.com/api/v1/stream/<uuid>/playback`, then a
+`vod_session` that hands it an ad-insertion master on CloudFront
+(`/v1/master/<hash>/production-kick-vod/…`, playlists bound to a session),
+and the catcher took that master as a bare tile. The recording itself is a
+plain IVS master on `stream.kick.com` (`<prefix>/media/hls/master.m3u8`,
+segments public), which the VOD page's document names twice: `og:video`
+and the JSON-LD VideoObject's `contentUrl`, beside its name, its creator
+(a Person node by `@id`), an ISO duration and the poster
+`web.kick.com/api/v1/videos/<uuid>/thumbnail.jpeg`. A page load reads the
+document (`readFilteredBody`, main_frame `/<channel>/videos/<uuid>`); an
+in-app navigation has no document, so the player's own playback answer is
+read instead: `video_session` (title, channel, duration in SECONDS, gated
+on `video_stream_status: "vod"` and a matching `video_id`) and the master
+from `playback_url.thumbnail`'s `stream.kick.com/<prefix>/media/thumbnails/`
+prefix (the same prefix `og:video` names, HAR-checked); the page origin
+from the request body's `video_session.url_path`. One emit per (tab,
+video), 10 minutes (`kickVodClaims`). The ad-insertion masters and the
+playback answer's `vod` manifest are block-listed under `kick`. Pinned by
+`parsers-replay.mjs` (`kick vod:`; mutants — no claim, no document read,
+no vod gate — each fail) and the smoke's Kick block-list checks; the
+user's HAR replayed with `har-wire-replay.mjs` gives one titled
+`hls-master` and no CloudFront tile. On-device unverified at write time
+(in particular that `stream.kick.com`'s master answers the native fetch).
+
 **Kick's ad filler is block-listed** (`static.kick.com/ads/`, under the
 `kick` key): the player runs a 2-second black clip (`black_2s.mp4`) in its ad
 slot, and the catcher captured it under the channel's title, a black "video"

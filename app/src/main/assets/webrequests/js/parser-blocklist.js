@@ -127,9 +127,16 @@ const PARSER_BLOCKLIST = {
   // clip the player runs in an ad slot), not content: captured, it landed
   // under the page's title as a black "video" beside the real live stream.
   // Blocked as a harmful capture, not for dedup.
+  // The VOD player plays the recording through an ad-insertion service: a
+  // vod_session master and its session-bound playlists on CloudFront
+  // (/v1/master|manifest/<hash>/production-kick-vod/…), and the playback
+  // answer's `vod` manifest on web.kick.com. The parser emits the recording's
+  // own stream.kick.com master; these are the same video.
   kick: [
     'stream\\.kick\\.com\\/.*\\.(m3u8|ts)',
     'static\\.kick\\.com\\/ads\\/',
+    'cloudfront\\.net\\/v1\\/(?:master|manifest|segment)\\/[0-9a-f]+\\/production-kick-vod\\/',
+    'kick\\.com\\/api\\/v1\\/stream\\/manifest\\.m3u8',
   ],
 
   // Rumble — the parser emits the HLS master (watch pages, via embedJS) and the

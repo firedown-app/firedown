@@ -103,7 +103,9 @@ const count = (path) => (registrations[path] ?? []).length;
 // when adding/removing a listener — that's the point of the check.
 // The 49th: TikTok's note of its own page fetches for an embed's clip
 // (observe-only, js/parsers/tiktok.js).
-expect(count("webRequest.onBeforeRequest") === 49, `webRequest.onBeforeRequest registrations == 49 (got ${count("webRequest.onBeforeRequest")})`);
+// The 50th and 51st: Kick's VOD document and the VOD player's playback
+// answer (response filters, opened blocking).
+expect(count("webRequest.onBeforeRequest") === 51, `webRequest.onBeforeRequest registrations == 51 (got ${count("webRequest.onBeforeRequest")})`);
 // The snapshot archiver's Referer rewrite for its own privileged fetches
 // (requests.js snapshotReferers) — the one blocking onBeforeSendHeaders.
 expect(count("webRequest.onBeforeSendHeaders") === 1, `webRequest.onBeforeSendHeaders registrations == 1 (got ${count("webRequest.onBeforeSendHeaders")})`);
@@ -543,6 +545,14 @@ expect(!matchInParserBlocklist("https://cdn4.cdn-telegram.org/file/poster.jpg"),
 // capture; the channel's own thumbnails on that CDN are untouched.
 // Dailymotion's LIVE master is the parser's too (else two more tiles
 // "Dailymotion Video Player").
+// Kick VODs: the player's ad-insertion master and its session playlists are
+// the recording the parser emits from stream.kick.com.
+expect(matchInParserBlocklist("https://d26yk4zpyhjeeq.cloudfront.net/v1/master/a837d8e4/production-kick-vod/3c81/ivs/v1/1/C/2026/12/2/21/41/R/media/hls/master.m3u8?aws.sessionId=s"),
+  "blocklist: Kick's ad-insertion VOD master is parser-owned");
+expect(matchInParserBlocklist("https://d26yk4zpyhjeeq.cloudfront.net/v1/manifest/a837d8e4/production-kick-vod/a8e0891c/3.m3u8"),
+  "blocklist: Kick's ad-insertion session playlist is parser-owned");
+expect(!matchInParserBlocklist("https://d111.cloudfront.net/v1/master/a837d8e4/production-other-vod/x/master.m3u8"),
+  "blocklist: another service's ad-insertion master is left to the catcher");
 expect(matchInParserBlocklist("https://cdndirector.dailymotion.com/cdn/live/video/xbpso72.m3u8?sec=abc"),
   "blocklist: a Dailymotion live master is the parser's");
 expect(matchInParserBlocklist("https://cdndirector.dailymotion.com/cdn/manifest/video/xbpokmy.m3u8?sec=abc"),
