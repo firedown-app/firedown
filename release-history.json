@@ -1,5 +1,12 @@
 [
     {
+        "versionCode": 1213,
+        "versionName": "1.2.13",
+        "apkUrl": "https://github.com/solarizeddev/firedown/releases/download/v1.2.13/app-release.apk",
+        "sha256": "1000d2a3b1ce7b77bba764076e773f0159a2fecb3e7a0db3ae5c94509a118e81",
+        "size": 217599906
+    },
+    {
         "versionCode": 1212,
         "versionName": "1.2.12",
         "apkUrl": "https://github.com/solarizeddev/firedown/releases/download/v1.2.12/app-release.apk",
@@ -61,12 +68,5 @@
         "apkUrl": "https://github.com/solarizeddev/firedown/releases/download/v1.2.4/app-release.apk",
         "sha256": "3081fd5391bc79c342efdae0053bcb1b04a0c2478c3275e9439dba12121a199e",
         "size": 205085878
-    },
-    {
-        "versionCode": 1203,
-        "versionName": "1.2.3",
-        "apkUrl": "https://github.com/solarizeddev/firedown/releases/download/v1.2.3/app-release.apk",
-        "sha256": "77daca98c8c8d9e80031691070e5869d55c15efedb4d5cd9c83e97fc423c45c6",
-        "size": 205085882
     }
 ]
