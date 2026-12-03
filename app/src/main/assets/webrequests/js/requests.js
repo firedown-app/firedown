@@ -537,10 +537,16 @@ function isJsonType(contentType) {
 //     a share page at `…/clip.MP4`) is a page, and saving it saves HTML. Any
 //     other document type stays: a media file opened as the tab's own document
 //     (video/*, audio/*, a playlist) is still listed.
+// A redirect hop is left alone: its body is usually a "302 Found" HTML stub,
+// and decideCapture must still see it as a hop (noteRedirectHop), or the
+// target loses every rule keyed on the hop (redirect-of-captured, absorbed,
+// the hop → target filing). A 4xx is judged like a 200: a player's error page
+// or JSON error is not a file.
 // The manifest body-sniff (xhr/other only) never reaches this: a playlist
 // served as text/html is proven by its bytes and skips the classifier.
 function pageAnswerRefusal(data) {
   const { url, type, responseHeaders } = data;
+  if (isRedirectStatus(data.statusCode)) return null;
   if (type === 'media' && !getTypeFromUrl(url)) {
     const ct = (getHeader(responseHeaders, 'content-type') || '').toLowerCase();
     if (/text\/html|application\/xhtml/.test(ct) || isJsonType(ct)) return 'media:html';

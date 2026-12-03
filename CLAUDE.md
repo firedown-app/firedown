@@ -2432,9 +2432,17 @@ listeners with a stubbed `filterResponseData`).
   JSON — a page whose address looks like a file (`/wiki/File:clip.webm`, a
   share page at `…/clip.MP4`) used to be listed by its address and saved as
   HTML; a media file opened as the tab's own document (`video/*`, a
-  playlist) is still listed. The manifest body-sniff (xhr/other, skips the
-  classifier) is unaffected. Ported from Vukko's catch engine; pinned by the
-  smoke's `decide:` page-or-data checks (seven fail with the rule removed).
+  playlist) is still listed. Unlike the media rule the document rule does
+  NOT spare a media ending: a playlist or `.mp4` opened as a document and
+  mislabelled `text/html` is lost, the price of the `/wiki/File:x.webm`
+  case (the body-sniff is xhr/other only). A REDIRECT hop is never judged
+  (its body is a "302 Found" stub, and decideCapture must still note it as
+  a hop or the target loses `redirect-of-captured` and the absorbed rules);
+  a 4xx is judged like a 200 (an error page or JSON error is no file). The
+  manifest body-sniff (xhr/other, skips the classifier) is unaffected.
+  Ported from Vukko's catch engine; pinned by the smoke's `decide:`
+  page-or-data checks (seven fail with the rule removed, two more with the
+  redirect exemption removed). Reviewed by Fable (2026-12).
 - **One response, one emit, and the blocking listeners are type-scoped** —
   see rules (3)–(6) under "Background-page state must be BOUNDED" (the
   `hub:` section of the smoke pins them: a response seen by both response

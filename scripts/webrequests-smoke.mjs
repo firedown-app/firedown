@@ -1993,6 +1993,14 @@ expect(!matchInParserBlocklist("https://e-cdns-images.dzcdn.net/images/cover/x/5
     expect(r.action === "emit", "decide: a media request with a media ending stays a candidate when mislabelled text/html");
     r = decide(wire("d-mh6", "https://cdn.example/live/stream", { responseHeaders: ct("text/plain", 300) }));
     expect(r.action === "emit", `decide: an extensionless media request answered text/plain is not refused (a playlist may come this way) (got ${JSON.stringify(r)})`);
+    r = decide(wire("d-mh7", "https://site.example/play/abc123", { statusCode: 302,
+      responseHeaders: [{ name: "location", value: "https://cdn.example/signed/abc123.mp4" }, ...ct("text/html", 120)] }));
+    expect(r.action === "reject" && r.reason === "redirect" && __requestRecord("d-mh7")?.hopFrom,
+      `decide: an extensionless media hop answering 302 with an HTML stub is still a redirect hop (got ${JSON.stringify(r)})`);
+    r = decide(wire("d-dh5", "https://share.example/s/clip.mp4", { type: "main_frame", statusCode: 301,
+      responseHeaders: [{ name: "location", value: "https://share.example/s/clip.mp4/" }, ...ct("text/html", 120)] }));
+    expect(r.action === "reject" && r.reason === "redirect" && __requestRecord("d-dh5")?.hopFrom,
+      "decide: a document hop with an HTML stub is still a redirect hop");
     r = decide(wire("d-dh1", "https://wiki.example/wiki/File:clip.webm", { type: "sub_frame", responseHeaders: ct("text/html; charset=UTF-8", 9000) }));
     expect(r.action === "reject" && r.reason === "document:html", "decide: a sub_frame document at a media-looking address answered as HTML is refused");
     r = decide(wire("d-dh2", "https://share.example/s/DJI_0003.MP4", { type: "main_frame", responseHeaders: ct("text/html", 9000) }));
