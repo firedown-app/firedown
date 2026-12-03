@@ -1,3 +1,9 @@
+## [1.2.13] - 2026-12-03
+
+- Updated the GeckoView browser engine to 161.0.20261130185826
+- Past broadcasts of live streams are captured again, with their title and length
+- Web pages and error answers no longer show up in Captured content as files
+
 ## [1.2.12] - 2026-11-24
 
 - Updated the GeckoView browser engine to 161.0 and FFmpeg to 9.1
