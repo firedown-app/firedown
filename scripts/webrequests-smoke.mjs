@@ -551,6 +551,10 @@ expect(matchInParserBlocklist("https://d26yk4zpyhjeeq.cloudfront.net/v1/master/a
   "blocklist: Kick's ad-insertion VOD master is parser-owned");
 expect(matchInParserBlocklist("https://d26yk4zpyhjeeq.cloudfront.net/v1/manifest/a837d8e4/production-kick-vod/a8e0891c/3.m3u8"),
   "blocklist: Kick's ad-insertion session playlist is parser-owned");
+expect(matchInParserBlocklist("https://stream.kick.com/3c81/ivs/v1/1/C/2026/12/2/21/41/R/media/hls/en/0.vtt"),
+  "blocklist: a Kick VOD caption segment is part of the recording");
+expect(matchInParserBlocklist("https://stream.kick.com/3c81/ivs/v1/1/C/2026/12/2/21/41/R/media/thumbnails/thumbnail-sheet-0.webp"),
+  "blocklist: a Kick VOD seek-bar sprite sheet is not a capture");
 expect(!matchInParserBlocklist("https://d111.cloudfront.net/v1/master/a837d8e4/production-other-vod/x/master.m3u8"),
   "blocklist: another service's ad-insertion master is left to the catcher");
 expect(matchInParserBlocklist("https://cdndirector.dailymotion.com/cdn/live/video/xbpso72.m3u8?sec=abc"),

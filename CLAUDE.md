@@ -1426,14 +1426,25 @@ read instead: `video_session` (title, channel, duration in SECONDS, gated
 on `video_stream_status: "vod"` and a matching `video_id`) and the master
 from `playback_url.thumbnail`'s `stream.kick.com/<prefix>/media/thumbnails/`
 prefix (the same prefix `og:video` names, HAR-checked); the page origin
-from the request body's `video_session.url_path`. One emit per (tab,
-video), 10 minutes (`kickVodClaims`). The ad-insertion masters and the
-playback answer's `vod` manifest are block-listed under `kick`. Pinned by
-`parsers-replay.mjs` (`kick vod:`; mutants — no claim, no document read,
-no vod gate — each fail) and the smoke's Kick block-list checks; the
-user's HAR replayed with `har-wire-replay.mjs` gives one titled
-`hls-master` and no CloudFront tile. On-device unverified at write time
-(in particular that `stream.kick.com`'s master answers the native fetch).
+from the request body's `video_session.url_path` (else the request's
+`documentUrl`). The player asks its playback answer only when it STARTS
+(`autoplay_behaviour: "click"`, ~12 s after the document in the HAR), so
+an in-app navigation is captured on play; before that, the SPA handler
+waits 2.5 s and, when nothing was emitted for that (tab, video), asks the
+older `kick.com/api/v1/video/<uuid>` once (`scheduleKickVodFallback`; the
+player no longer calls it and whether it still answers is unknown — its
+answer counts only when `source` is a stream.kick.com master). The master
+is emitted with the Referer/Origin pair the player sends that host (no
+cookie). One emit per (tab, video), 10 minutes (`kickVodClaims`). The
+ad-insertion masters, the playback answer's `vod` manifest, and the
+recording's caption segments (`.vtt`) and seek-bar sprite sheets
+(`media/thumbnails/thumbnail-sheet-N.webp`) are block-listed under `kick`.
+Pinned by `parsers-replay.mjs` (`kick vod:`; mutants — no claim, no
+document read, no vod gate, no fallback guard — each fail) and the smoke's
+Kick block-list checks; the user's HAR replayed with `har-wire-replay.mjs`
+gives one titled `hls-master` and no CloudFront or sprite tile. Reviewed
+by Fable (2026-12). On-device unverified at write time (in particular that
+`stream.kick.com`'s master answers the native fetch).
 
 **Kick's ad filler is block-listed** (`static.kick.com/ads/`, under the
 `kick` key): the player runs a 2-second black clip (`black_2s.mp4`) in its ad

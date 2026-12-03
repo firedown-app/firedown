@@ -132,8 +132,12 @@ const PARSER_BLOCKLIST = {
   // (/v1/master|manifest/<hash>/production-kick-vod/…), and the playback
   // answer's `vod` manifest on web.kick.com. The parser emits the recording's
   // own stream.kick.com master; these are the same video.
+  // A VOD's caption segments (.vtt) and its seek-bar sprite sheets
+  // (media/thumbnails/thumbnail-sheet-N.webp) on stream.kick.com are parts
+  // of that recording, not captures.
   kick: [
-    'stream\\.kick\\.com\\/.*\\.(m3u8|ts)',
+    'stream\\.kick\\.com\\/.*\\.(m3u8|ts|vtt)',
+    'stream\\.kick\\.com\\/.*\\/media\\/thumbnails\\/thumbnail-sheet-',
     'static\\.kick\\.com\\/ads\\/',
     'cloudfront\\.net\\/v1\\/(?:master|manifest|segment)\\/[0-9a-f]+\\/production-kick-vod\\/',
     'kick\\.com\\/api\\/v1\\/stream\\/manifest\\.m3u8',

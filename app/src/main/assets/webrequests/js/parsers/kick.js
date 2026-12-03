@@ -186,7 +186,7 @@ function isoDurationMs(value) {
 function metaContent(html, prop) {
     const re = new RegExp(`<meta[^>]+(?:property|name)=["']${prop.replace(/[.:]/g, "\\$&")}["'][^>]*>`, "i");
     const tag = html.match(re)?.[0];
-    const content = tag?.match(/content=["']([^"']*)["']/i)?.[1];
+    const content = tag?.match(/content=(?:"([^"]*)"|'([^']*)')/i)?.slice(1).find((v) => v != null);
     return content ? decodeHtmlEntities(content) : null;
 }
 
@@ -268,6 +268,8 @@ function emitKickVod(details, vod, via) {
         description: vod.channel || "",
         img: vod.img,
         duration: vod.duration,
+        // What the player sends stream.kick.com for the segments (no cookie).
+        requestHeaders: [{ name: "Referer", value: "https://kick.com/" }, { name: "Origin", value: "https://kick.com" }],
     });
 }
 
@@ -298,12 +300,55 @@ function listenerKickPlayback(details) {
     if (details.method && details.method !== "POST") return;
     const id = details.url.match(/\/api\/v1\/stream\/([0-9a-f-]{36})\/playback(?:[?#]|$)/i)?.[1];
     if (!id || !KICK_VOD_ID_RE.test(id)) return;
-    const urlPath = tryParseJson(requestBodyText(details) || "")?.video_session?.url_path;
+    let urlPath = tryParseJson(requestBodyText(details) || "")?.video_session?.url_path;
+    if (typeof urlPath !== "string") {
+        // No request body: the page the request came from, when it is the video's.
+        const page = parseKickUrl(details.documentUrl || details.originUrl || "");
+        if (page?.type === "video" && page.streamer && page.videoId === id) urlPath = `${page.streamer}/videos/${id}`;
+    }
     readFilteredJson(details, "KICK", "playback", (data) => {
         const vod = parseKickPlayback(data, id, urlPath);
         if (!vod) return;
         emitKickVod(details, vod, "playback");
     });
+}
+
+// An in-app navigation before play: the player asks its playback answer only
+// when it starts (autoplay_behaviour "click"), so the SPA handler waits a
+// moment and, when neither producer emitted, asks the older VOD API, which
+// the player no longer calls but which carried the same master as `source`.
+// Its answer is used only when it names a stream.kick.com master.
+const KICK_VOD_FALLBACK_MS = 2500;
+
+function scheduleKickVodFallback(details, parsed) {
+    const tab = tabOfDetails(details);
+    if (!tabClaims(tab, "kick-vod-fallback", 60_000, 64).claim(parsed.videoId)) return;
+    setTimeout(() => {
+        if (kickVodClaims(details).has(parsed.videoId)) return;
+        fetchKickVodApi(details, parsed).catch((e) => log("KICK", `VOD API error`, e.message));
+    }, KICK_VOD_FALLBACK_MS);
+}
+
+async function fetchKickVodApi(details, parsed) {
+    const apiUrl = `https://kick.com/api/v1/video/${parsed.videoId}`;
+    markOwnRequest(apiUrl);
+    const resp = await fetch(apiUrl, { headers: { "Accept": "application/json" }, signal: AbortSignal.timeout(10_000) });
+    log("KICK", `VOD API`, { status: resp.status });
+    if (!resp.ok) return;
+    const data = tryParseJson(await resp.text());
+    const master = data?.source || data?.livestream?.source;
+    if (typeof master !== "string" || !KICK_STREAM_MASTER_RE.test(master)) return;
+    const duration = Number(data.livestream?.duration);
+    emitKickVod(details, {
+        videoId: parsed.videoId,
+        origin: kickVodOrigin(parsed.streamer || data.livestream?.channel?.slug, parsed.videoId),
+        master,
+        title: data.livestream?.session_title || "",
+        channel: data.livestream?.channel?.user?.username || null,
+        img: kickVodPoster(parsed.videoId),
+        // Milliseconds, as this parser always passed the old API's value.
+        duration: Number.isFinite(duration) && duration > 0 ? Math.round(duration) : 0,
+    }, "api");
 }
 
 export { parseKickVodDocument, parseKickPlayback, isoDurationMs };
@@ -447,8 +492,11 @@ function checkAndProcessKickUrl(url, tabId) {
         fetchKickChannel(details, parsed.streamer);
     } else if (parsed.type === "clip" && parsed.clipId) {
         fetchKickClip(details, parsed.clipId);
+    } else if (parsed.type === "video" && KICK_VOD_ID_RE.test(parsed.videoId || "")) {
+        // A VOD reached in-app is read from the player's playback answer;
+        // before play, the deferred fallback.
+        scheduleKickVodFallback(details, parsed);
     }
-    // A VOD reached in-app is read from the player's playback answer.
 }
 
 // Tab-URL / SPA-navigation trigger (was the hardcoded call in tabs.onUpdated).

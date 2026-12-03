@@ -126,6 +126,7 @@ const ITUNES_LOOKUP = { resultCount: 2, results: [
 // Acast feeder lookups the wire backbone / show-page handler make themselves,
 // keyed by request path; filled in by the Acast section below.
 const ACAST_FEEDER = {};
+const kickVodApiCalls = [];
 const acastFeederCalls = [];
 
 // TikTok clip pages the embed path fetches, by URL: { html, setCookie }.
@@ -145,6 +146,12 @@ globalThis.fetch = async (url, opts) => {
             return jsonResp(cfg);
         }
         return jsonResp(VIMEO_CONFIG);
+    }
+    if (url.includes("kick.com/api/v1/video/")) {
+        kickVodApiCalls.push(url);
+        if (!url.endsWith("/01a238b4-4444-73ac-beeb-41f26c874180")) return notFound;
+        return jsonResp({ source: "https://stream.kick.com/abc123/ivs/v1/111/Chan/2026/12/2/21/41/ApiRec/media/hls/master.m3u8",
+            livestream: { session_title: "From the old API", duration: 60000, channel: { slug: "somestreamer", user: { username: "SomeStreamer" } } } });
     }
     if (url.includes("kick.com/api/v2/clips/")) return jsonResp(KICK_CLIP);
     if (url.includes("kick.com/api/v2/channels/")) return jsonResp(KICK_CHANNEL);
@@ -1188,6 +1195,59 @@ const { __setVimeoMasterGraceMs } = await import(pathToFileURL(join(parserDir, "
     check("kick vod: a live channel's playback answer is left to the channel path", pb.length === 0, pb.length);
     pb = await playback(VID3, 63, "kickVodPb5", playbackBody(VID3, { video_id: VID2 }));
     check("kick vod: an answer naming another video is ignored", pb.length === 0, pb.length);
+
+    check("kick vod: the master is fetched with the Referer and Origin the player sends",
+        JSON.stringify(vod.emits[0]?.msg.requestHeaders) === JSON.stringify([{ name: "Referer", value: "https://kick.com/" }, { name: "Origin", value: "https://kick.com" }]),
+        JSON.stringify(vod.emits[0]?.msg.requestHeaders));
+
+    // No request body: the origin comes from the page the request came from.
+    const VID5 = "01a238b4-5555-73ac-beeb-41f26c874180";
+    {
+        const url = `https://web.kick.com/api/v1/stream/${VID5}/playback`;
+        const before = nativeSent.length;
+        for (const r of listenersMatching(url, "xmlhttprequest")) {
+            r.fn({ url, type: "xmlhttprequest", tabId: 65, requestId: "kickVodPb6", method: "POST", documentUrl: `https://kick.com/SomeStreamer/videos/${VID5}` });
+        }
+        const f = filters.get("kickVodPb6");
+        if (f) { f.ondata({ data: new TextEncoder().encode(playbackBody(VID5)).buffer }); f.onstop(); }
+        await new Promise(r => setTimeout(r, 60));
+        const e = nativeSent.slice(before).filter(isCapture);
+        check("kick vod: no request body — the page the request came from names the origin",
+            e.length === 1 && e[0].msg.origin === `https://kick.com/somestreamer/videos/${VID5}`, JSON.stringify(e.map(x => x.msg.origin)));
+    }
+
+    // An in-app navigation before play: the SPA handler waits, then asks the
+    // older VOD API once, and only when nothing was emitted.
+    const spaTick = (tabId, url) => {
+        for (const r of registrations.filter(r => r.path === "tabs.onUpdated")) {
+            r.fn(tabId, { url }, { id: tabId, url, incognito: false });
+            r.fn(tabId, { status: "complete" }, { id: tabId, url, incognito: false });
+        }
+    };
+    const VIDAPI = "01a238b4-4444-73ac-beeb-41f26c874180";
+    let apiCalls = kickVodApiCalls.length;
+    let before = nativeSent.length;
+    spaTick(66, `https://kick.com/somestreamer/videos/${VIDAPI}`);
+    await new Promise(r => setTimeout(r, 400));
+    check("kick vod: the fallback waits before asking", kickVodApiCalls.length === apiCalls, kickVodApiCalls.length - apiCalls);
+    await new Promise(r => setTimeout(r, 2500));
+    let spa = nativeSent.slice(before).filter(isCapture);
+    check("kick vod: before play, the older VOD API is asked once and its master emitted",
+        kickVodApiCalls.length === apiCalls + 1 && spa.length === 1 && spa[0].msg.name === "From the old API"
+            && spa[0].msg.origin === `https://kick.com/somestreamer/videos/${VIDAPI}` && spa[0].msg.tabId === 66,
+        JSON.stringify([kickVodApiCalls.length - apiCalls, spa.map(x => [x.msg.name, x.msg.origin, x.msg.tabId])]));
+    apiCalls = kickVodApiCalls.length;
+    before = nativeSent.length;
+    spaTick(61, `https://kick.com/somestreamer/videos/${VID2}`);   // already captured in tab 61
+    await new Promise(r => setTimeout(r, 2700));
+    check("kick vod: a video already captured in the tab is not asked again",
+        kickVodApiCalls.length === apiCalls && nativeSent.length === before, kickVodApiCalls.length - apiCalls);
+
+    // og:title fallback keeps an apostrophe.
+    const VID6 = "01a238b4-6666-73ac-beeb-41f26c874180";
+    const quoted = await drive(`https://kick.com/somestreamer/videos/${VID6}`, "main_frame", 67, "kickVodDoc3",
+        `<html><head><meta property="og:title" content="Don't stop"/><meta property="og:video" content="${MASTER}"/></head></html>`);
+    check("kick vod: an og:title with an apostrophe is read whole", quoted.emits[0]?.msg.name === "Don't stop", quoted.emits[0]?.msg.name);
 
     const VID4 = "01a238b4-3333-73ac-beeb-41f26c874180";
     const bare = await drive(`https://kick.com/somestreamer/videos/${VID4}`, "main_frame", 64, "kickVodDoc2", "<html><head><title>x</title></head></html>");
