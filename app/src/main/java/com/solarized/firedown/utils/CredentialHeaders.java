@@ -2,8 +2,9 @@ package com.solarized.firedown.utils;
 
 import androidx.annotation.Nullable;
 
-import java.net.URI;
 import java.util.Locale;
+
+import okhttp3.HttpUrl;
 
 /**
  * Which stored request headers carry a credential, and where they may go.
@@ -33,7 +34,10 @@ public final class CredentialHeaders {
 
     /**
      * True when both are http(s) URLs on the same host (case-insensitive).
-     * Anything unparseable is NOT the same host, so a credential is withheld.
+     * Parsed the lenient way a browser does ({@link HttpUrl}: an underscore
+     * host, a {@code |} or a space in the query, an IDN), so a URL the
+     * browser fetched with its cookie keeps it. Anything unparseable is NOT
+     * the same host, so a credential is withheld.
      */
     public static boolean sameHost(@Nullable String a, @Nullable String b) {
         String ha = host(a);
@@ -46,20 +50,11 @@ public final class CredentialHeaders {
         if (url == null || url.isEmpty()) {
             return null;
         }
-        try {
-            URI uri = new URI(url);
-            String scheme = uri.getScheme();
-            if (scheme == null) {
-                return null;
-            }
-            scheme = scheme.toLowerCase(Locale.ROOT);
-            if (!scheme.equals("http") && !scheme.equals("https")) {
-                return null;
-            }
-            String host = uri.getHost();
-            return host == null || host.isEmpty() ? null : host.toLowerCase(Locale.ROOT);
-        } catch (Exception e) {
+        HttpUrl parsed = HttpUrl.parse(url);   // http(s) only; null otherwise
+        if (parsed == null) {
             return null;
         }
+        String host = parsed.host();
+        return host.isEmpty() ? null : host.toLowerCase(Locale.ROOT);
     }
 }

@@ -39,6 +39,20 @@ public class CredentialHeadersTest {
     }
 
     @Test
+    public void urlsABrowserFetchesKeepTheirOwnHost() {
+        // URLs java.net.URI rejects but browsers fetch, with the cookie.
+        String underscore = "https://my_bucket.cdn.example/a.jpg";
+        String pipe = "https://cdn.example/a.jpg?fit=1|2";
+        String braces = "https://cdn.example/a{1}[2].gif?q=a b";
+        String idn = "https://bücher.example/cover.jpg";
+        for (String u : new String[]{underscore, pipe, braces, idn}) {
+            assertTrue(u, CredentialHeaders.sameHost(u, u));
+        }
+        assertTrue(CredentialHeaders.sameHost(pipe, "https://cdn.example/video.mp4"));
+        assertFalse(CredentialHeaders.sameHost(pipe, "https://other.example/a.jpg?fit=1|2"));
+    }
+
+    @Test
     public void anythingUnparseableWithholds() {
         assertFalse(CredentialHeaders.sameHost(null, MEDIA));
         assertFalse(CredentialHeaders.sameHost(MEDIA, null));
