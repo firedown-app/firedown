@@ -203,6 +203,17 @@ const PARSER_BLOCKLIST = {
     'youtube\\.com\\/api\\/timedtext',
   ],
 
+  // Google Drive — the Drive parser (parsers/drive.js) reads the Workspace
+  // playback API and emits the plain-GET videoplayback URLs on the Drive media
+  // hosts (rr*---sn-*.c.drive.google.com). The player itself streams the same
+  // host over SABR, but a progressive fallback would put those URLs on the
+  // wire, and the catcher would emit a bare, cookie-less copy. Scoped to
+  // /videoplayback so nothing else on drive.google.com is touched. (The HLS
+  // manifest Drive also offers is on googlevideo.com: youtube's rule covers it.)
+  drive: [
+    '\\.c\\.drive\\.google\\.com\\/videoplayback',
+  ],
+
   // Telegram (t.me) — the parser reads the post page's <video>/og:video and
   // emits the progressive .mp4 served from Telegram's media CDN
   // (cdn*.cdn-telegram.org and the legacy cdn*.telesco.pe). Block that .mp4 so

@@ -26,5 +26,6 @@ import './spotify.js';
 import './deezer.js';
 import './substack.js';
 import './acast.js';
+import './drive.js';
 import './youtube-facade.js';
 import './boot.js';

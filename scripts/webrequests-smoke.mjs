@@ -105,7 +105,9 @@ const count = (path) => (registrations[path] ?? []).length;
 // (observe-only, js/parsers/tiktok.js).
 // The 50th and 51st: Kick's VOD document and the VOD player's playback
 // answer (response filters, opened blocking).
-expect(count("webRequest.onBeforeRequest") === 51, `webRequest.onBeforeRequest registrations == 51 (got ${count("webRequest.onBeforeRequest")})`);
+// The 52nd: Google Drive's Workspace playback API answer (a response filter,
+// js/parsers/drive.js).
+expect(count("webRequest.onBeforeRequest") === 52, `webRequest.onBeforeRequest registrations == 52 (got ${count("webRequest.onBeforeRequest")})`);
 // The snapshot archiver's Referer rewrite for its own privileged fetches
 // (requests.js snapshotReferers) — the one blocking onBeforeSendHeaders.
 expect(count("webRequest.onBeforeSendHeaders") === 1, `webRequest.onBeforeSendHeaders registrations == 1 (got ${count("webRequest.onBeforeSendHeaders")})`);

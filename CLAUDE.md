@@ -5206,7 +5206,7 @@ before changing a flow. The rules, each easy to undo:
   (see "Click-to-load player placeholders").
 - **For TikTok / Bluesky / Facebook / Vimeo / Rumble / Kick / Twitch /
   Niconico / Apple Podcasts / News Over Audio / Videee / Deezer / Substack /
-  Acast changes, ALSO
+  Acast / Google Drive changes, ALSO
   run `node scripts/parsers-replay.mjs`** — listener-level replays of those
   parsers with SYNTHETIC shape-faithful bodies (built from each parser's
   documented wire shapes; no HAR fixtures). It's a regression net — a

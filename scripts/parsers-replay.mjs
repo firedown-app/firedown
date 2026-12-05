@@ -5,7 +5,8 @@
 // level). Covered here, at the LISTENER level (registration + pattern match +
 // filter/fetch + extraction + emit, end to end): TikTok, Bluesky, Facebook,
 // Vimeo, Rumble, Kick, Twitch, Niconico, Apple Podcasts, News Over Audio,
-// Videee, Deezer, Substack, Acast, and X/Twitter's GraphQL listener.
+// Videee, Deezer, Substack, Acast, Google Drive, and X/Twitter's GraphQL
+// listener.
 //
 // The bodies are SYNTHETIC but SHAPE-FAITHFUL — built from the wire shapes
 // each parser documents in its header comments (which came from real HARs).
@@ -215,7 +216,7 @@ globalThis.fetch = async (url, opts) => {
 // never match the pattern check below, so they can't contaminate dispatches.)
 for (const mod of ["tiktok", "bluesky", "facebook", "vimeo", "rumble", "kick",
                    "twitch", "niconico", "apple-podcasts", "newsoveraudio", "videee",
-                   "deezer", "substack", "acast", "youtube-facade", "twitter", "spotify"]) {
+                   "deezer", "substack", "acast", "youtube-facade", "twitter", "spotify", "drive"]) {
     await import(pathToFileURL(join(parserDir, mod + ".js")));
 }
 
@@ -2332,6 +2333,117 @@ const micro = async (n) => { for (let i = 0; i < n; i++) await null; };
     check("youtube facade: a tab that left the page hands nothing over", !ids().includes("zzzzzzzzzzz"), JSON.stringify(ids()));
 
     browser.runtime.sendMessage = realSend;
+    browser.tabs.get = realGet;
+}
+
+// ---------------------------------------------------------------------------
+// Google Drive — the Workspace playback API (shape from a 2026-12 HAR of a
+// drive.google.com/file/d/<id>/view page; ids, hosts and tokens synthetic)
+// ---------------------------------------------------------------------------
+{
+    const FILE_ID = "1AbCdEfGhIjKlMnOpQrStUvWxYz012345";
+    const API = `https://content-workspacevideo-pa.googleapis.com/v1/drive/media/${FILE_ID}/playback?auditContext=forDisplay&key=SCRUBBED&%24unique=gc999`;
+    const media = (itag) => `https://rr4---sn-abcdefgh.c.drive.google.com/videoplayback?expire=1&id=f3ff&itag=${itag}&source=webdrive&requiressl=yes&sig=SCRUBBED`;
+    const transcode = (itag, mimeType, width, height, extra = {}) =>
+        ({ itag, url: media(itag), transcodeMetadata: { mimeType, width, height, ...extra } });
+    const body = (formatStreamingData, extra = {}) => JSON.stringify({
+        mediaStreamingData: {
+            transcodeAvailabilityState: { state: "AVAILABLE" },
+            formatStreamingData,
+            serializedHouseBrandPlayerResponse: JSON.stringify({ streamingData: {
+                formats: [{ itag: 18, url: media(18), mimeType: 'video/mp4; codecs="avc1.42001E, mp4a.40.2"', width: 480, height: 360 }],
+                serverAbrStreamingUrl: media("sabr"),
+            } }),
+            hlsManifestUrl: "https://manifest.googlevideo.com/api/manifest/hls_variant/source/webdrive/SCRUBBED",
+        },
+        mediaMetadata: { title: "Sample lecture.mp4", duration: "497.496s" },
+        thumbnails: [
+            { url: "https://lh3.googleusercontent.com/drive-storage/SCRUBBED=s640", width: 640, height: 480, mimeType: "image/jpeg" },
+            { url: "https://lh3.googleusercontent.com/drive-storage/SCRUBBED={size}", width: 0, mimeType: "image/jpeg" },
+        ],
+        ...extra,
+    });
+    const HAR_SHAPE = {
+        progressiveTranscodes: [transcode(18, "video/mp4", 480, 360, { videoCodecString: "avc1.4D001F", audioCodecString: "mp4a.40.2", maxContainerBitrate: "380625" })],
+        adaptiveTranscodes: [
+            transcode(134, "video/mp4", 480, 360, { contentLength: "15679411", maxContainerBitrate: "410756", videoCodecString: "avc1.42C016" }),
+            transcode(140, "audio/mp4", 0, 0, { contentLength: "8053182", maxContainerBitrate: "130541", audioCodecString: "mp4a.40.2" }),
+        ],
+    };
+
+    // The tab's cookie jar for the media host: a private tab reads its OWN store.
+    const realGetAll = browser.cookies.getAll;
+    const realGet = browser.tabs.get;
+    const queries = [];
+    browser.cookies.getAll = async (q) => { queries.push(q); return [{ name: "DRIVE_STREAM", value: "abc" }, { name: "SID", value: "xyz" }]; };
+    browser.tabs.get = async (id) => ({ id, incognito: id === 72, url: "https://drive.google.com/" });
+
+    const pre = registrations.find(r => r.fn.name === "listenerDrivePlayback");
+    const preflightBefore = filters.size;
+    pre?.fn({ url: API, type: "xmlhttprequest", tabId: 70, requestId: "drivePre", method: "OPTIONS" });
+    check("drive: the CORS preflight is not filtered", pre && filters.size === preflightBefore && !filters.has("drivePre"));
+
+    const r = await drive(API, "xmlhttprequest", 70, "drive1", body(HAR_SHAPE));
+    check("drive: playback listener matched", r.matched === 1, r.matched);
+    const m = r.emits[0]?.msg;
+    check("drive: one variants emit", r.emits.length === 1 && m?.type === "variants", JSON.stringify(r.emits.map(e => e.msg.type)));
+    check("drive: origin is the file's Drive page", m?.origin === `https://drive.google.com/file/d/${FILE_ID}/view`, m?.origin);
+    check("drive: titled by the file name without its extension", m?.name === "Sample lecture", m?.name);
+    check("drive: duration from mediaMetadata (ms)", m?.duration === 497496, m?.duration);
+    check("drive: thumbnail is the sized one, not the {size} template", m?.img === "https://lh3.googleusercontent.com/drive-storage/SCRUBBED=s640", m?.img);
+    check("drive: progressive 360p wins its height; the adaptive 360p pair is not a second row",
+        m?.variants?.length === 1 && m.variants[0].url === media(18) && m.variants[0].height === 360 && !m.variants[0].audioUrl,
+        JSON.stringify(m?.variants));
+    check("drive: never the SABR url or the googlevideo manifest",
+        !(m?.variants || []).some(v => v.url.includes("sabr") || v.url.includes("googlevideo")));
+    const hdr = (n) => (m?.requestHeaders || []).find(h => h.name === n)?.value;
+    check("drive: Referer + the tab's cookies for the media host ride the emit (private files)",
+        hdr("Referer") === "https://drive.google.com/" && hdr("Cookie") === "DRIVE_STREAM=abc; SID=xyz"
+        && queries.at(-1)?.url === media(18) && queries.at(-1)?.storeId === "firefox-default",
+        JSON.stringify([m?.requestHeaders, queries.at(-1)]));
+
+    const again = await drive(API, "xmlhttprequest", 70, "drive2", body(HAR_SHAPE));
+    check("drive: a re-fetch of the API in the same tab collapses (origin dedup)", again.emits.length === 0, again.emits.length);
+
+    // A higher adaptive quality joins as a muxed pair with the best audio.
+    const hd = {
+        progressiveTranscodes: HAR_SHAPE.progressiveTranscodes,
+        adaptiveTranscodes: [
+            transcode(137, "video/mp4", 1920, 1080, { contentLength: "90000000", maxContainerBitrate: "4000000", videoCodecString: "avc1.640028" }),
+            ...HAR_SHAPE.adaptiveTranscodes,
+            transcode(139, "audio/mp4", 0, 0, { contentLength: "3000000", maxContainerBitrate: "48000" }),
+        ],
+    };
+    const r3 = await drive(API, "xmlhttprequest", 71, "drive3", body(hd));
+    const v3 = r3.emits[0]?.msg?.variants || [];
+    check("drive: 1080p adaptive pairs with the best audio (itag 140), sized from both tracks",
+        v3.length === 2 && v3[0].height === 1080 && v3[0].url === media(137) && v3[0].audioUrl === media(140)
+        && v3[0].size === 90000000 + 8053182 && v3[1].url === media(18),
+        JSON.stringify(v3));
+
+    // A private tab reads the private jar.
+    const r4 = await drive(API, "xmlhttprequest", 72, "drive4", body(HAR_SHAPE));
+    check("drive: a private tab's capture reads the private cookie store",
+        r4.emits.length === 1 && queries.at(-1)?.storeId === "firefox-private", JSON.stringify(queries.at(-1)));
+
+    // No formatStreamingData: the serialized player response is the fallback.
+    const r5 = await drive(API, "xmlhttprequest", 73, "drive5", body(undefined));
+    check("drive: falls back to the serialized player response's formats",
+        r5.emits.length === 1 && r5.emits[0].msg.variants[0].url === media(18) && r5.emits[0].msg.variants[0].height === 360,
+        JSON.stringify(r5.emits.map(e => e.msg.variants)));
+
+    // Base64 body (X-Goog-Encode-Response-If-Executable).
+    const b64 = Buffer.from(body(HAR_SHAPE), "utf8").toString("base64");
+    const r6 = await drive(API, "xmlhttprequest", 74, "drive6", b64);
+    check("drive: a base64-encoded body is decoded", r6.emits.length === 1 && r6.emits[0].msg.name === "Sample lecture", r6.emits.length);
+
+    // Nothing playable yet (transcode still processing) → no emit, nothing marked.
+    const r7 = await drive(API, "xmlhttprequest", 75, "drive7", JSON.stringify({ mediaStreamingData: { transcodeAvailabilityState: { state: "PROCESSING" } }, mediaMetadata: { title: "x.mp4" } }));
+    check("drive: a file still processing emits nothing", r7.emits.length === 0, r7.emits.length);
+    const r8 = await drive(API, "xmlhttprequest", 75, "drive8", body(HAR_SHAPE));
+    check("drive: ...and the same tab captures once it is ready", r8.emits.length === 1, r8.emits.length);
+
+    browser.cookies.getAll = realGetAll;
     browser.tabs.get = realGet;
 }
 
