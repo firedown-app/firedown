@@ -543,6 +543,18 @@ expect(matchInParserBlocklist("https://cdn4.telesco.pe/file/two.mp4"),
 expect(!matchInParserBlocklist("https://cdn4.cdn-telegram.org/file/poster.jpg"),
   "tg: poster .jpg is NOT block-listed");
 
+// Google Drive: the parser emits the plain-GET videoplayback URLs on the Drive
+// media hosts (the current and the older one); the rest of Drive, its
+// thumbnails and its caption track are not the rule's.
+expect(matchInParserBlocklist("https://rr4---sn-abcdefgh.c.drive.google.com/videoplayback?expire=1&itag=18&source=webdrive"),
+  "blocklist: a Drive videoplayback URL is parser-owned");
+expect(matchInParserBlocklist("https://r1---sn-abcdefgh.c.docs.google.com/videoplayback?id=1&itag=22"),
+  "blocklist: the older Drive media host is parser-owned");
+expect(!matchInParserBlocklist("https://drive.google.com/timedtext?id=1&vid=2") &&
+  !matchInParserBlocklist("https://lh3.googleusercontent.com/drive-storage/abc=s640") &&
+  !matchInParserBlocklist("https://drive.google.com/file/d/1/view"),
+  "blocklist: Drive's pages, thumbnails and captions are not the drive rule's");
+
 // Kick's ad filler (a 2-second black clip played in an ad slot) is not a
 // capture; the channel's own thumbnails on that CDN are untouched.
 // Dailymotion's LIVE master is the parser's too (else two more tiles

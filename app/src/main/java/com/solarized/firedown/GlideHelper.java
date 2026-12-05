@@ -45,6 +45,7 @@ import com.solarized.firedown.glide.FaviconModel;
 import com.solarized.firedown.glide.MimeTypeThumbnail;
 import com.solarized.firedown.manager.UrlType;
 import com.solarized.firedown.utils.BrowserHeaders;
+import com.solarized.firedown.utils.CredentialHeaders;
 import com.solarized.firedown.utils.FileUriHelper;
 import com.solarized.firedown.utils.Utils;
 
@@ -1235,7 +1236,15 @@ public class GlideHelper {
         Map<String, String> headers = Utils.stringToMap(entity.getFileHeaders());
         LazyHeaders.Builder builder = new LazyHeaders.Builder();
         boolean hasReferer = false;
+        // The stored headers are the MEDIA's. A Cookie or Authorization among
+        // them was read for the media host (a parser's session cookie: Google
+        // Drive's is the whole Google account), so a thumbnail on any other
+        // host (Drive's is on lh3.googleusercontent.com) is fetched without it.
+        boolean credentialsAllowed = CredentialHeaders.sameHost(source, entity.getFileUrl());
         for (Map.Entry<String, String> entry : headers.entrySet()) {
+            if (!credentialsAllowed && CredentialHeaders.isCredential(entry.getKey())) {
+                continue;
+            }
             builder.addHeader(entry.getKey(), entry.getValue());
             if (BrowserHeaders.REFERER.equalsIgnoreCase(entry.getKey())) {
                 hasReferer = true;

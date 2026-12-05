@@ -38,11 +38,18 @@ import { log, tryParseJson, filterResponseText, resolveTabId, cookieQueryForTab,
 // session. The emit therefore carries the tab's own cookies for the media host
 // (the jar the tab browses with, so a private tab's session, never the
 // regular one's), the way the browser itself would send them, and the
-// download works whether or not the owner shared the file publicly.
+// download works whether or not the owner shared the file publicly. Every
+// emitted URL must be on a Drive media host (DRIVE_MEDIA_RE), so the cookies
+// can't be sent anywhere else by the emit itself; the native side keeps them
+// off the thumbnail, which lives on lh3.googleusercontent.com
+// (GlideHelper.buildGlideUrl sends credentials only to the media's own host).
 //
 // QUALITIES. Progressive transcodes (one file, audio in it) come first: a
 // plain GET, nothing to mux. An adaptive video track joins only at a height no
 // progressive one covers, paired with the best audio track (muxed at download).
+// At one height H.264 / AAC win (the output is .mp4), then bitrate. The
+// progressive transcode's contentLength is not trusted (156 KB for an 8-minute
+// file in the HAR, where bitrate × duration gives ~24 MB), so it is not sent.
 //
 // DEDUP. Origin = the file's own Drive URL, so a re-fetch of the API (expiry,
 // a second view) collapses on sendVariants' origin dedup, and the same file
@@ -54,6 +61,11 @@ const DRIVE_PLAYBACK_RE =
     /^https:\/\/content-workspacevideo-pa\.googleapis\.com\/v1\/drive\/media\/([A-Za-z0-9_-]{10,})\/playback(?:[?#]|$)/;
 
 const DRIVE_REFERER = "https://drive.google.com/";
+
+// The Drive media hosts (rr4---sn-….c.drive.google.com; the older
+// ….c.docs.google.com). Every emitted URL must be one: the tab's Google
+// cookies ride the emit, so a URL anywhere else would carry them there.
+const DRIVE_MEDIA_RE = /^https:\/\/[a-z0-9-]+\.c\.(?:drive|docs)\.google\.com\/videoplayback\?/i;
 
 // "497.496s" → 497496 ms; anything else → 0.
 function durationMs(s) {
@@ -77,6 +89,17 @@ function isHttpUrl(u) {
     return typeof u === "string" && /^https:\/\//i.test(u);
 }
 
+function isDriveMedia(u) {
+    return typeof u === "string" && DRIVE_MEDIA_RE.test(u);
+}
+
+// "720p", "1080p60" → 720 / 1080, for a track that states no height.
+function heightOf(t, label) {
+    if (t.height) return t.height;
+    const m = typeof label === "string" ? label.match(/^(\d{3,4})p/) : null;
+    return m ? parseInt(m[1], 10) : 0;
+}
+
 // One track of either source, as { url, itag, mime, width, height, size,
 // bitrate, videoCodec, audioCodec }.
 function fromTranscode(t) {
@@ -98,52 +121,60 @@ function fromPlayerFormat(f) {
     const isAudio = mime.startsWith("audio/");
     return {
         url: f?.url, itag: f?.itag, mime: mime.split(";")[0].trim(),
-        width: num(f?.width), height: num(f?.height),
+        width: num(f?.width), height: heightOf({ height: num(f?.height) }, f?.qualityLabel),
         size: num(f?.contentLength), bitrate: num(f?.bitrate),
         videoCodec: isAudio ? "" : (parts.find(c => !/^mp4a|^opus|^vorbis|^ac-3|^ec-3/.test(c)) || ""),
         audioCodec: isAudio ? (parts[0] || "") : (parts.find(c => /^mp4a|^opus|^vorbis|^ac-3|^ec-3/.test(c)) || ""),
     };
 }
 
-// { progressive: [...], videos: [...], audios: [...] } from one response.
+// { progressive: [...], videos: [...], audios: [...] } from one response:
+// formatStreamingData first, the serialized player response when that yields
+// no usable track (missing, empty, or URLs off the media hosts).
 function collectDriveTracks(json) {
     const msd = json?.mediaStreamingData || {};
-    const fsd = msd.formatStreamingData;
-    let progressive = [];
-    let adaptive = [];
-    if (fsd && (Array.isArray(fsd.progressiveTranscodes) || Array.isArray(fsd.adaptiveTranscodes))) {
-        progressive = (fsd.progressiveTranscodes || []).map(fromTranscode);
-        adaptive = (fsd.adaptiveTranscodes || []).map(fromTranscode);
-    } else if (typeof msd.serializedHouseBrandPlayerResponse === "string") {
-        const sd = tryParseJson(msd.serializedHouseBrandPlayerResponse)?.streamingData || {};
-        progressive = (sd.formats || []).map(fromPlayerFormat);
-        adaptive = (sd.adaptiveFormats || []).map(fromPlayerFormat);
-    }
-    const ok = (t) => isHttpUrl(t.url);
-    return {
-        progressive: progressive.filter(t => ok(t) && t.mime.startsWith("video/")),
-        videos: adaptive.filter(t => ok(t) && t.mime.startsWith("video/")),
-        audios: adaptive.filter(t => ok(t) && t.mime.startsWith("audio/")),
-    };
+    const split = (progressive, adaptive) => ({
+        progressive: progressive.filter(t => isDriveMedia(t.url) && t.mime.startsWith("video/")),
+        videos: adaptive.filter(t => isDriveMedia(t.url) && t.mime.startsWith("video/")),
+        audios: adaptive.filter(t => isDriveMedia(t.url) && t.mime.startsWith("audio/")),
+    });
+    const usable = (r) => r.progressive.length > 0 || r.videos.length > 0;
+    const fsd = msd.formatStreamingData || {};
+    const fromFsd = split(
+        (Array.isArray(fsd.progressiveTranscodes) ? fsd.progressiveTranscodes : []).map(fromTranscode),
+        (Array.isArray(fsd.adaptiveTranscodes) ? fsd.adaptiveTranscodes : []).map(fromTranscode));
+    if (usable(fromFsd) || typeof msd.serializedHouseBrandPlayerResponse !== "string") return fromFsd;
+    const sd = tryParseJson(msd.serializedHouseBrandPlayerResponse)?.streamingData || {};
+    const fromPlayer = split(
+        (Array.isArray(sd.formats) ? sd.formats : []).map(fromPlayerFormat),
+        (Array.isArray(sd.adaptiveFormats) ? sd.adaptiveFormats : []).map(fromPlayerFormat));
+    return usable(fromPlayer) ? fromPlayer : fromFsd;
 }
+
+// The output is an .mp4: an H.264 / AAC track muxes into it as is. Among
+// tracks of one height prefer that family, then the higher bitrate.
+const isAvc = (t) => /^avc1/i.test(t.videoCodec) || (!t.videoCodec && /mp4/i.test(t.mime));
+const isAac = (t) => /^mp4a/i.test(t.audioCodec) || (!t.audioCodec && /mp4/i.test(t.mime));
+const byPreference = (pref) => (a, b) => (pref(b) - pref(a)) || (b.bitrate - a.bitrate) || (b.size - a.size);
 
 function buildDriveVariants({ progressive, videos, audios }) {
     const variants = [];
     const heights = new Set();
-    for (const t of progressive) {
-        if (heights.has(t.height)) continue;
-        heights.add(t.height);
+    // A track that states no height is its own row (never "already covered").
+    const seen = (t) => t.height ? heights.has(t.height) : false;
+    for (const t of progressive.slice().sort(byPreference(isAvc))) {
+        if (seen(t)) continue;
+        if (t.height) heights.add(t.height);
         const v = { url: t.url, width: t.width, height: t.height };
         if (t.bitrate) v.bitrate = t.bitrate;
         if (t.videoCodec) v.videoCodec = t.videoCodec;
         if (t.audioCodec) v.audioCodec = t.audioCodec;
         variants.push(v);
     }
-    // Best audio: the highest bitrate, else the largest file.
-    const audio = audios.slice().sort((a, b) => (b.bitrate - a.bitrate) || (b.size - a.size))[0];
-    for (const t of videos) {
-        if (heights.has(t.height)) continue;
-        heights.add(t.height);
+    const audio = audios.slice().sort(byPreference(isAac))[0];
+    for (const t of videos.slice().sort(byPreference(isAvc))) {
+        if (seen(t)) continue;
+        if (t.height) heights.add(t.height);
         const v = { url: t.url, width: t.width, height: t.height };
         if (audio) v.audioUrl = audio.url;
         if (t.size && (!audio || audio.size)) v.size = t.size + (audio ? audio.size : 0);
@@ -167,6 +198,8 @@ function pickThumbnail(thumbnails) {
 // The response may come back base64 when Google deems the body executable
 // (the request asks for that with X-Goog-Encode-Response-If-Executable).
 function parseDriveBody(body) {
+    // Google's anti-XSSI prefix, if it is ever sent on this API.
+    if (typeof body === "string") body = body.replace(/^\)\]\}'[^\n]*\n?/, "");
     const json = tryParseJson(body);
     if (json) return json;
     const s = typeof body === "string" ? body.trim() : "";

@@ -1291,6 +1291,60 @@ producers:
   backbone hit/miss/feeder-down/HEAD-probe, the show-page lookup; on-device
   unverified at write time (the stitched host and its headers in particular).
 
+### Google Drive — the Workspace playback API (`js/parsers/drive.js`)
+
+A Drive video (`drive.google.com/file/d/<id>/view`, the same file inside
+Docs, Slides or Gmail) plays in Google's house-brand player, the YouTube embed
+player from `youtube.googleapis.com/embed/`, which streams over **SABR**
+(`serverAbrStreamingUrl` on `rr*---sn-*.c.drive.google.com/videoplayback`:
+POSTed protobuf chunks). No media URL crosses the wire, and the HLS manifest it
+also offers is on `googlevideo.com` (youtube@'s, block-listed), so before the
+parser a Drive video was NEVER captured. The plain-GET URLs exist in one
+place: the page's XHR to
+`content-workspacevideo-pa.googleapis.com/v1/drive/media/<id>/playback`,
+read passively (GET only; its CORS preflight is skipped).
+
+- **Shape** (HAR, 2026-12): `mediaStreamingData.formatStreamingData.
+  {progressiveTranscodes, adaptiveTranscodes}[]` = `{itag, url,
+  transcodeMetadata:{mimeType, width, height, contentLength,
+  maxContainerBitrate, videoCodecString, audioCodecString}}`;
+  `serializedHouseBrandPlayerResponse` (a JSON STRING, YouTube's
+  `streamingData.{formats, adaptiveFormats}`) is the fallback whenever the
+  first yields no usable track; `mediaMetadata.{title (the FILE name),
+  duration "497.496s"}`; `thumbnails[]` (one is a `={size}` template, skipped).
+  A base64 body (the request sends `X-Goog-Encode-Response-If-Executable`) and
+  an anti-XSSI `)]}'` line are handled.
+- **Qualities**: progressive first (one file, a plain GET), an adaptive
+  video track only at a height no progressive one covers, paired with the
+  best audio; at one height H.264/AAC beat VP9/Opus (the output is .mp4),
+  then bitrate. A track with no height (none stated, no `qualityLabel`) is its
+  own row. The progressive `contentLength` is NOT trusted (156 KB for an
+  8-minute file in the HAR, bitrate × duration ≈ 24 MB) and never sent.
+- **Private files**: a file not shared with "anyone with the link" plays only
+  for a signed-in viewer, and its URLs belong to that session, so the emit
+  carries `cookies.getAll({url: <media>})` from the TAB's store (a private
+  tab's session) plus `Referer: https://drive.google.com/`. Because that is
+  the whole Google account session: **every emitted URL must match
+  `DRIVE_MEDIA_RE`** (`*.c.drive.google.com` / `*.c.docs.google.com`
+  `/videoplayback`), and the native side sends a capture's `Cookie` /
+  `Authorization` only to the media's own host
+  (`GlideHelper.buildGlideUrl` + `CredentialHeaders`): the thumbnail is on
+  `lh3.googleusercontent.com` and used to get the session with every render
+  of the Captured sheet. Open (pre-existing, every cookie-carrying parser):
+  OkHttp and ffmpeg keep a hand-set `Cookie` across a cross-host redirect.
+- **Dedup**: origin = `https://drive.google.com/file/d/<id>/view`, per tab.
+- **Cardinal rule**: `parser-blocklist.js` `drive` =
+  `\.c\.(?:drive|docs)\.google\.com\/videoplayback`; smoke pins it and
+  that Drive's pages, thumbnails and `timedtext` are not matched. Captions
+  (`timedTextDetails`) are not emitted yet (`sendSubtitles` would; a feature).
+- **Verified**: the real module on the HAR's own answer (one 360p variant on
+  the media host, matched by the rule); `node scripts/parsers-replay.mjs`
+  pins the emit, cookies per store, the media-host gate, both fallbacks,
+  codec preference, heightless tracks, base64/XSSI; every check has a mutant
+  that fails it. **On-device unverified at write time**: that the GET with
+  the session cookie downloads (the progressive URL) and that an adaptive URL
+  fetched whole (no `range=`) is not throttled; check with a 720p+ file.
+
 ### Deezer — full tracks via Blowfish decrypt-on-download (NOT DRM)
 
 **Deezer is decrypt-on-download, the Mega shape — not the Spotify preview

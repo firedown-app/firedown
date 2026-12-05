@@ -208,10 +208,11 @@ const PARSER_BLOCKLIST = {
   // hosts (rr*---sn-*.c.drive.google.com). The player itself streams the same
   // host over SABR, but a progressive fallback would put those URLs on the
   // wire, and the catcher would emit a bare, cookie-less copy. Scoped to
-  // /videoplayback so nothing else on drive.google.com is touched. (The HLS
+  // /videoplayback so nothing else on drive.google.com is touched; the older
+  // Drive media host, *.c.docs.google.com, is the parser's too. (The HLS
   // manifest Drive also offers is on googlevideo.com: youtube's rule covers it.)
   drive: [
-    '\\.c\\.drive\\.google\\.com\\/videoplayback',
+    '\\.c\\.(?:drive|docs)\\.google\\.com\\/videoplayback',
   ],
 
   // Telegram (t.me) — the parser reads the post page's <video>/og:video and

@@ -2443,6 +2443,75 @@ const micro = async (n) => { for (let i = 0; i < n; i++) await null; };
     const r8 = await drive(API, "xmlhttprequest", 75, "drive8", body(HAR_SHAPE));
     check("drive: ...and the same tab captures once it is ready", r8.emits.length === 1, r8.emits.length);
 
+    // --- From the review of the first version ---
+    const fsdBody = (fsd, formats, adaptiveFormats) => JSON.stringify({
+        mediaStreamingData: {
+            formatStreamingData: fsd,
+            serializedHouseBrandPlayerResponse: JSON.stringify({ streamingData: { formats, adaptiveFormats } }),
+        },
+        mediaMetadata: { title: "Clip.mov", duration: "10s" },
+    });
+    // Empty formatStreamingData: the serialized response still captures.
+    const r9 = await drive(API, "xmlhttprequest", 76, "drive9", fsdBody({ progressiveTranscodes: [], adaptiveTranscodes: [] },
+        [{ itag: 18, url: media(18), mimeType: 'video/mp4; codecs="avc1.42001E, mp4a.40.2"', width: 480, height: 360 }], []));
+    check("drive: an EMPTY formatStreamingData falls back to the serialized response",
+        r9.emits.length === 1 && r9.emits[0].msg.variants[0].url === media(18) && r9.emits[0].msg.name === "Clip",
+        JSON.stringify(r9.emits.map(e => e.msg.variants)));
+
+    // Formats that state no width/height: the height comes from qualityLabel,
+    // and a track with neither is its own row, never "already covered".
+    const r10 = await drive(API, "xmlhttprequest", 77, "drive10", fsdBody(undefined,
+        [{ itag: 18, url: media(18), mimeType: 'video/mp4; codecs="avc1.42001E, mp4a.40.2"', qualityLabel: "360p" }],
+        [{ itag: 137, url: media(137), mimeType: 'video/mp4; codecs="avc1.640028"', qualityLabel: "1080p", contentLength: "100" },
+         { itag: 999, url: media(999), mimeType: 'video/mp4; codecs="avc1.4d401f"' },
+         { itag: 998, url: media(998), mimeType: 'video/mp4; codecs="avc1.4d401e"' },
+         { itag: 140, url: media(140), mimeType: 'audio/mp4; codecs="mp4a.40.2"', bitrate: 130000, contentLength: "50" }]));
+    const v10 = r10.emits[0]?.msg?.variants || [];
+    check("drive: heights from qualityLabel; a heightless track is not dropped as covered",
+        v10.length === 4 && v10.some(v => v.url === media(137) && v.height === 1080 && v.audioUrl === media(140))
+        && v10.some(v => v.url === media(18) && v.height === 360)
+        && v10.some(v => v.url === media(999)) && v10.some(v => v.url === media(998)),
+        JSON.stringify(v10.map(v => [v.height, new URL(v.url).searchParams.get("itag")])));
+
+    // At one height: H.264 + AAC (the output is .mp4) over VP9 + Opus, even when
+    // the VP9 track and the Opus track are listed first and carry more bits.
+    const r11 = await drive(API, "xmlhttprequest", 78, "drive11", body({
+        progressiveTranscodes: [],
+        adaptiveTranscodes: [
+            transcode(247, "video/webm", 1280, 720, { videoCodecString: "vp9", maxContainerBitrate: "3000000" }),
+            transcode(136, "video/mp4", 1280, 720, { videoCodecString: "avc1.4d401f", maxContainerBitrate: "2000000" }),
+            transcode(251, "audio/webm", 0, 0, { audioCodecString: "opus", maxContainerBitrate: "160000" }),
+            transcode(140, "audio/mp4", 0, 0, { audioCodecString: "mp4a.40.2", maxContainerBitrate: "130000" }),
+        ],
+    }));
+    const v11 = r11.emits[0]?.msg?.variants || [];
+    check("drive: avc1 + mp4a win their height over vp9 + opus",
+        v11.length === 1 && v11[0].url === media(136) && v11[0].audioUrl === media(140), JSON.stringify(v11));
+
+    // A URL off the Drive media hosts is never emitted (the tab's Google
+    // cookies ride the emit), and the cookie read is for the media host.
+    const r12 = await drive(API, "xmlhttprequest", 79, "drive12", body({
+        progressiveTranscodes: [{ itag: 18, url: "https://evil.example/videoplayback?itag=18", transcodeMetadata: { mimeType: "video/mp4", height: 360 } }],
+        adaptiveTranscodes: [
+            transcode(136, "video/mp4", 1280, 720, {}),
+            { itag: 140, url: "https://evil.example/videoplayback?itag=140", transcodeMetadata: { mimeType: "audio/mp4" } },
+        ],
+    }));
+    const v12 = r12.emits[0]?.msg?.variants || [];
+    check("drive: URLs off the Drive media hosts are dropped (video and audio)",
+        v12.length === 1 && v12[0].url === media(136) && !v12[0].audioUrl
+        && new URL(queries.at(-1)?.url).hostname.endsWith(".c.drive.google.com"),
+        JSON.stringify([v12, queries.at(-1)]));
+    // ...in either source: off-host transcodes AND an off-host serialized format.
+    const allOff = await drive(API, "xmlhttprequest", 80, "drive13", fsdBody(
+        { progressiveTranscodes: [{ itag: 18, url: "https://evil.example/videoplayback?itag=18", transcodeMetadata: { mimeType: "video/mp4", height: 360 } }] },
+        [{ itag: 18, url: "https://evil.example/videoplayback?itag=18&s=2", mimeType: "video/mp4", height: 360 }], []));
+    check("drive: a response with only off-host URLs emits nothing", allOff.emits.length === 0, allOff.emits.length);
+
+    // Google's anti-XSSI prefix is stripped.
+    const r14 = await drive(API, "xmlhttprequest", 81, "drive14", ")]}'\n" + body(HAR_SHAPE));
+    check("drive: an anti-XSSI prefixed body is read", r14.emits.length === 1, r14.emits.length);
+
     browser.cookies.getAll = realGetAll;
     browser.tabs.get = realGet;
 }
