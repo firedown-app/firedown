@@ -75,6 +75,7 @@ public class SettingsActivity extends BaseActivity {
      * screen it waits for the resume after unlocking.
      */
     private boolean mOpenUpdateSheet;
+    private static final String STATE_OPEN_UPDATE_SHEET = "open_update_sheet";
 
     /**
      * Opens {@code url} in a Firedown tab and closes Settings. Every link row in
@@ -130,6 +131,10 @@ public class SettingsActivity extends BaseActivity {
     @Override
     public void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        // A sheet still waiting (behind the lock screen) when the process died.
+        if (savedInstanceState != null) {
+            mOpenUpdateSheet = savedInstanceState.getBoolean(STATE_OPEN_UPDATE_SHEET, false);
+        }
 
         setContentView(R.layout.activity_settings);
 
@@ -319,6 +324,12 @@ public class SettingsActivity extends BaseActivity {
 
 
 
+    }
+
+    @Override
+    protected void onSaveInstanceState(@NonNull Bundle outState) {
+        super.onSaveInstanceState(outState);
+        outState.putBoolean(STATE_OPEN_UPDATE_SHEET, mOpenUpdateSheet);
     }
 
     @Override

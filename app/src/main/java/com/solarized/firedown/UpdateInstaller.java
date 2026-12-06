@@ -268,8 +268,14 @@ public final class UpdateInstaller {
      * notification swiped away, the dialog closed with Home) stays with
      * Android holding a whole copy of the APK, ~200 MB, until it expires, and
      * every new tap used to add one more. One install runs at a time
-     * ({@code sProgress}), so any session found here is a leftover: the new
-     * one replaces it, and its stale confirmation notification goes too.
+     * ({@code sProgress}), so a session found here is almost always a
+     * leftover: the new one replaces it, and its stale confirmation
+     * notification goes too. The exception: {@code sProgress} is idle again
+     * once Android answered or 60 s passed, so a tap can land while Android
+     * is still installing a CONFIRMED session. Android does not abandon a
+     * session it is installing (it is relinquished, or its abandon deferred),
+     * and its success still arrives as MY_PACKAGE_REPLACED; only that
+     * session's own failure answer is ignored, with the new install running.
      *
      * <p>Android answers an abandoned committed session with
      * {@code STATUS_FAILURE_ABORTED}; the ids are written BEFORE abandoning so

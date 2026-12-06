@@ -1,0 +1,204 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Update tap flow</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;600;800&family=Roboto:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: a design note for the maintainer
+   IDEA the device-flow strip an Android team pins on the wall: phone frames in a row, the tap between them
+   PICTURE two lanes of Firedown's own dark screens, before and after, the broken loop marked in red
+   COLOUR page ground white / near-black, Firedown coral #ff716c leads, red for the failure, green for the outcome
+   TYPE Hanken Grotesk for the page, Roboto inside the phones
+   LAYOUT title + verdict across the top, the two lanes full width beneath, then the decision and the session fix side by side */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0c0c0e);--ink:light-dark(#16161a,#ece8ee);--mute:light-dark(#5d5a63,#a8a4ae);--rule:light-dark(#e4e1e7,#26262b);--panel:light-dark(#f6f4f7,#141417);--coral:#ff716c;--coralink:light-dark(#c2302b,#ff8c87);--bad:light-dark(#c62828,#ff6b6b);--good:light-dark(#1b7f4b,#5bd28f)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Hanken Grotesk",system-ui,sans-serif;overflow-x:clip}
+.band{padding-block:clamp(24px,3.5vw,48px);padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px))}
+.wrap{max-width:1240px;margin:0 auto}
+h1{font-size:clamp(32px,4.4vw,48px);line-height:1.05;letter-spacing:-.02em;font-weight:800;margin:0 0 12px;max-width:16em}
+.verdict{font-size:18px;max-width:62em;margin:0;color:var(--mute)}
+.verdict b{color:var(--ink)}
+h2{font-size:24px;line-height:1.15;letter-spacing:-.01em;margin:0 0 6px}
+.sub{color:var(--mute);margin:0 0 18px;max-width:60em}
+.lane{border-top:1px solid var(--rule);padding-top:22px;margin-top:26px}
+.lane.after h2 span{color:var(--good)}
+.lane.before h2 span{color:var(--bad)}
+.strip{display:flex;flex-wrap:wrap;gap:10px 6px;align-items:flex-start}
+.step{width:206px;display:flex;flex-direction:column;gap:8px}
+.cap{font-size:14px;line-height:1.4;color:var(--mute);padding:0 2px}
+.cap b{color:var(--ink);font-weight:600}
+.cap.bad b{color:var(--bad)}
+.cap.good b{color:var(--good)}
+.arr{width:22px;align-self:flex-start;margin-top:170px;color:var(--mute);font-size:20px;text-align:center}
+.loop{width:100%;margin-top:6px;border:1.5px dashed var(--bad);border-radius:12px;padding:10px 14px;font-size:15px;color:var(--ink)}
+.loop b{color:var(--bad)}
+/* phone */
+.ph{width:206px;height:392px;border-radius:26px;background:#0f0f12;border:6px solid #2b2b31;position:relative;overflow:hidden;font-family:Roboto,system-ui,sans-serif;color:#e6e1e5;box-shadow:0 1px 0 rgba(0,0,0,.08)}
+.sb{display:flex;justify-content:space-between;font-size:10px;color:#cfcad3;padding:6px 12px 4px}
+.app{position:absolute;inset:22px 0 0;background:#131316}
+.tb{height:40px;display:flex;align-items:center;gap:8px;padding:0 12px;font-size:13px;font-weight:500;border-bottom:1px solid #222227}
+.tb i{font-style:normal;color:#b8b4c0}
+.row{margin:10px 12px 0;height:30px;border-radius:8px;background:#1d1d22}
+.row.w{width:60%}
+.shade{position:absolute;inset:22px 0 0;background:linear-gradient(#25252b,#1a1a1f)}
+.clock{font-size:26px;font-weight:400;padding:4px 12px 8px;color:#f1edf3}
+.nt{margin:0 8px 8px;background:#2f2f36;border-radius:16px;padding:9px 10px 10px;position:relative}
+.nh{display:flex;align-items:center;gap:6px;font-size:9.5px;color:#b8b4c0;margin-bottom:4px}
+.ic{width:14px;height:14px;border-radius:50%;background:var(--coral);display:inline-block}
+.nt .t{font-size:12px;font-weight:500;color:#f1edf3}
+.nt .b{font-size:11px;color:#c9c4cd;line-height:1.35;margin-top:1px}
+.nt.hot{outline:2px solid var(--coral)}
+.nt.dup{outline:2px solid #ff6b6b}
+.pb{height:4px;border-radius:2px;background:rgba(255,113,108,.25);margin-top:7px;overflow:hidden}
+.pb i{display:block;height:100%;width:63%;background:var(--coral)}
+.tap{position:absolute;width:34px;height:34px;border-radius:50%;background:rgba(255,255,255,.28);border:2px solid rgba(255,255,255,.75);right:22px;top:44px}
+.tap::after{content:"";position:absolute;inset:-9px;border-radius:50%;border:2px solid rgba(255,255,255,.35)}
+.dim{position:absolute;inset:22px 0 0;background:rgba(0,0,0,.5)}
+.sheet{position:absolute;left:0;right:0;bottom:0;background:#2a2a2e;border-radius:20px 20px 0 0;padding:8px 14px 14px}
+.hd{width:28px;height:3px;border-radius:2px;background:rgba(230,225,229,.4);margin:0 auto 10px}
+.logo{width:42px;height:42px;border-radius:12px;margin:0 auto 6px;background:radial-gradient(circle at 50% 42%,#ffb58a 0 22%,#ff716c 23% 46%,transparent 47%),#232327}
+.st{text-align:center;font-size:15px}
+.sv{text-align:center;font-size:11px;color:var(--coral);font-weight:500;margin:2px 0 8px}
+.bl{font-size:10px;color:#b8b4c0;margin:0 0 4px;line-height:1.35}
+.btn{margin-top:10px;text-align:center;padding:8px;border-radius:18px;font-size:12px;font-weight:500;background:var(--coral);color:#460005}
+.lab{display:flex;justify-content:space-between;font-size:10.5px;color:#b8b4c0;margin-top:10px}
+.lab b{color:#e6e1e5;font-weight:500}
+.dlg{position:absolute;left:12px;right:12px;top:110px;background:#2c2c31;border-radius:22px;padding:16px 14px 12px}
+.dlg .logo{width:34px;height:34px;border-radius:10px;margin:0 0 8px}
+.dlg .dq{font-size:13px;line-height:1.35}
+.dlg .a{display:flex;justify-content:flex-end;gap:14px;margin-top:14px;font-size:12px;font-weight:500;color:#a8c7fa}
+.small{font-size:13px;color:var(--mute)}
+/* lower sections */
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:clamp(20px,3vw,40px);border-top:1px solid var(--rule);padding-top:26px;margin-top:30px}
+.flow{display:grid;gap:10px;margin-top:6px}
+.q{background:var(--panel);border:1px solid var(--rule);border-radius:12px;padding:12px 14px}
+.q b{display:block}
+.fork{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}
+.out{border-radius:12px;padding:12px 14px;font-size:15px;line-height:1.45}
+.out.sheetout{background:color-mix(in srgb,var(--coral) 16%,var(--bg));border:1px solid color-mix(in srgb,var(--coral) 45%,var(--bg))}
+.out.silent{background:var(--panel);border:1px solid var(--rule)}
+.out b{display:block;margin-bottom:2px}
+.lbl{font-size:13px;color:var(--mute);margin:2px 0 -4px 4px}
+.bars{display:grid;gap:8px;margin:10px 0 14px}
+.br{display:grid;grid-template-columns:5.5em minmax(0,1fr) 4.5em;gap:10px;align-items:center;font-size:14px}
+.br .tr{height:18px;border-radius:4px;background:var(--panel);border:1px solid var(--rule);overflow:hidden}
+.br .tr i{display:block;height:100%;background:var(--bad);opacity:.85}
+.br .tr i.ok{background:var(--good)}
+.br .v{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+.k{font-size:15px;margin:0 0 8px}
+.k code,.sub code,.small code{font-size:13px;background:var(--panel);border:1px solid var(--rule);border-radius:5px;padding:0 4px;overflow-wrap:anywhere}
+@media(max-width:820px){.two{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:480px){.strip{justify-content:center}.arr{width:100%;margin-top:0;transform:rotate(90deg);height:18px}.fork{grid-template-columns:minmax(0,1fr)}}
+</style>
+</head>
+<body>
+
+<div class="band"><div class="wrap">
+<h1>"Tap to update", before and after</h1>
+<p class="verdict"><b>Before:</b> the tap copied the update in the background, Android's confirmation could not open there, and a second notification with the same words took the first one's place, so the tap looked dead. <b>After:</b> when Android is going to ask, the tap opens Firedown's update sheet, and the confirmation opens over the app.</p>
+
+<section class="lane before">
+<h2><span>Before</span> · first update of an APK installed from a browser, or Android 8–11</h2>
+<p class="sub">Android needs the user's OK whenever Firedown may not yet "Install unknown apps", and on every update before Android 12. The notification's tap was a background broadcast in every case.</p>
+<div class="strip">
+ <div class="step">
+  <div class="ph"><div class="sb"><span>12:04</span><span>▾ ▮</span></div><div class="shade"><div class="clock">12:04</div>
+   <div class="nt hot"><div class="nh"><span class="ic"></span>Firedown · now</div><div class="t">Firedown update</div><div class="b">1.2.9 is ready. Tap to update.</div></div>
+   <div class="tap"></div></div></div>
+  <div class="cap"><b>The user taps.</b> Nothing opens: the tap starts a background worker.</div>
+ </div>
+ <div class="arr">→</div>
+ <div class="step">
+  <div class="ph"><div class="sb"><span>12:04</span><span>▾ ▮</span></div><div class="shade"><div class="clock">12:04</div>
+   <div class="nt"><div class="nh"><span class="ic"></span>Firedown · now</div><div class="t">Firedown update</div><div class="b">Preparing update… 63%</div><div class="pb"><i></i></div></div></div></div>
+  <div class="cap"><b>Seconds of copying</b> ~205 MB into an install session, still in the background.</div>
+ </div>
+ <div class="arr">→</div>
+ <div class="step">
+  <div class="ph"><div class="sb"><span>12:04</span><span>▾ ▮</span></div><div class="shade"><div class="clock">12:04</div>
+   <div class="nt dup"><div class="nh"><span class="ic"></span>Firedown · now</div><div class="t">Firedown update</div><div class="b">1.2.9 is ready. Tap to update.</div></div></div></div>
+  <div class="cap bad"><b>The same words again.</b> Android blocked its dialog from the background; this is the fallback, which looks exactly like the first notification.</div>
+ </div>
+ <div class="arr">→</div>
+ <div class="step">
+  <div class="ph"><div class="sb"><span>12:05</span><span>▾ ▮</span></div><div class="shade"><div class="clock">12:05</div>
+   <div class="nt dup"><div class="nh"><span class="ic"></span>Firedown · now</div><div class="t">Firedown update</div><div class="b">1.2.9 is ready. Tap to update.</div></div>
+   <div class="tap" style="top:50px"></div></div></div>
+  <div class="cap bad"><b>"It didn't work", so tap again,</b> or swipe it away. Either way, the committed session stays behind.</div>
+ </div>
+ <div class="loop"><b>The loop:</b> each tap made another install session holding a full copy of the APK, and swiping the notification left the update unconfirmed. Users read it as "the update button is broken".</div>
+</div>
+</section>
+
+<section class="lane after">
+<h2><span>After</span> · the same phone, the same notification</h2>
+<p class="sub">When the notification is posted, Firedown predicts whether Android will ask. If it will, the tap is an activity intent: Settings → About opens with the update sheet on top.</p>
+<div class="strip">
+ <div class="step">
+  <div class="ph"><div class="sb"><span>12:04</span><span>▾ ▮</span></div><div class="shade"><div class="clock">12:04</div>
+   <div class="nt hot"><div class="nh"><span class="ic"></span>Firedown · now</div><div class="t">Firedown update</div><div class="b">1.2.9 is ready. Tap to update.</div></div>
+   <div class="tap"></div></div></div>
+  <div class="cap"><b>The user taps.</b> Same words as before; it is a different action behind them.</div>
+ </div>
+ <div class="arr">→</div>
+ <div class="step">
+  <div class="ph"><div class="sb"><span>12:04</span><span>▾ ▮</span></div><div class="app"><div class="tb"><i>←</i>About</div><div class="row"></div><div class="row w"></div><div class="row"></div></div><div class="dim"></div>
+   <div class="sheet"><div class="hd"></div><div class="logo"></div><div class="st">Update ready</div><div class="sv">Firedown 1.2.9</div>
+    <div class="bl">• Google Drive videos captured</div><div class="bl">• Clearer update steps</div><div class="btn">Update</div></div></div>
+  <div class="cap good"><b>Firedown opens</b> with the update sheet, opened on purpose: no snooze, no "busy" rule hides it.</div>
+ </div>
+ <div class="arr">→</div>
+ <div class="step">
+  <div class="ph"><div class="sb"><span>12:04</span><span>▾ ▮</span></div><div class="app"><div class="tb"><i>←</i>About</div><div class="row"></div><div class="row w"></div><div class="row"></div></div><div class="dim"></div>
+   <div class="sheet"><div class="hd"></div><div class="logo"></div><div class="st">Update ready</div><div class="sv">Firedown 1.2.9</div>
+    <div class="bl">• Google Drive videos captured</div><div class="bl">• Clearer update steps</div><div class="lab"><b>Preparing update…</b><span>63%</span></div><div class="pb"><i></i></div></div></div>
+  <div class="cap"><b>Update</b> copies with the app in front, and the progress is on screen.</div>
+ </div>
+ <div class="arr">→</div>
+ <div class="step">
+  <div class="ph"><div class="sb"><span>12:04</span><span>▾ ▮</span></div><div class="app"><div class="tb"><i>←</i>About</div><div class="row"></div><div class="row w"></div><div class="row"></div></div><div class="dim"></div>
+   <div class="dlg"><div class="logo"></div><div class="dq">Do you want to update this app?</div><div class="a"><span>Cancel</span><span>Update</span></div></div></div>
+  <div class="cap good"><b>Android's own dialog opens,</b> because Firedown is in front. One tap, and Firedown restarts updated.</div>
+ </div>
+</div>
+<p class="small" style="margin-top:14px">If the guess is wrong, or the user leaves the app mid-copy, the fallback notification still appears, now worded as the next step: <b>"One more step: tap to confirm the update."</b></p>
+</section>
+
+<div class="two">
+ <section>
+  <h2>Which tap the notification gets</h2>
+  <p class="sub">Decided when "Tap to update" is posted (<code>UpdateInstallPolicy.confirmationExpected</code>).</p>
+  <div class="flow">
+   <div class="q"><b>Android 12 or newer?</b><span class="small">Before 12, every update is confirmed by the user.</span></div>
+   <div class="lbl">yes ↓ (no → open the sheet)</div>
+   <div class="q"><b>Firedown allowed to "Install unknown apps"?</b><span class="small">Android grants a silent self-update only after this check passes.</span></div>
+   <div class="fork">
+    <div class="out sheetout"><b>No: open the sheet</b>Settings → About with the sheet; the dialog opens over the app.</div>
+    <div class="out silent"><b>Yes: install silently</b>Unchanged: the tap installs in the background and "Firedown updated" follows.</div>
+   </div>
+  </div>
+ </section>
+ <section>
+  <h2>Leftover install sessions</h2>
+  <p class="sub">Each unanswered tap left a committed session behind, each holding the whole APK until Android expires it.</p>
+  <p class="k"><b>Before:</b> space held after three taps whose confirmation was never answered</p>
+  <div class="bars">
+   <div class="br"><span>1 tap</span><span class="tr"><i style="width:33%"></i></span><span class="v">205 MB</span></div>
+   <div class="br"><span>2 taps</span><span class="tr"><i style="width:66%"></i></span><span class="v">410 MB</span></div>
+   <div class="br"><span>3 taps</span><span class="tr"><i style="width:100%"></i></span><span class="v">615 MB</span></div>
+  </div>
+  <p class="k"><b>After:</b> every install first abandons Firedown's own leftovers, so at most one remains</p>
+  <div class="bars">
+   <div class="br"><span>any taps</span><span class="tr"><i class="ok" style="width:33%"></i></span><span class="v">205 MB</span></div>
+  </div>
+  <p class="small">Android answers an abandoned session with "aborted" while the new copy runs. Those session ids are saved first, and the receiver ignores their answers, so no false "Update failed" appears.</p>
+ </section>
+</div>
+</div></div>
+</body>
+</html>

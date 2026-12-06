@@ -5951,7 +5951,17 @@ is **~75 MB**, the APK 205 MB.
     `abandonSession`). A committed session whose dialog was never answered
     (its notification swiped, the dialog left with Home) stays with Android
     holding a whole copy of the APK until it expires, and each new tap made
-    another. One install runs at a time, so any session found is a leftover.
+    another. One install runs at a time, so a session found is almost
+    always a leftover; the exception is a tap while Android still installs a
+    session the user CONFIRMED (the install slot is idle again after
+    Android's answer or 60 s): AOSP does not abandon a session it is
+    installing (relinquished, or the abandon deferred), its success still
+    arrives as `MY_PACKAGE_REPLACED`, and only its own failure answer is
+    ignored, with the new install running (Fable's review; not yet checked
+    on a device: confirm, then tap Update during "Installing…"). If the
+    update is not verified-ready when the tap lands (a newer release
+    downloading over it, a pulled release), About opens with no sheet and
+    its own row tells the state.
     Android answers an abandoned committed session with
     `STATUS_FAILURE_ABORTED`, while the new install is copying; its ids are
     stored BEFORE abandoning (`UPDATE_ABANDONED_SESSIONS`) and the receiver
