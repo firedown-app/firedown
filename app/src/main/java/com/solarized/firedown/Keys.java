@@ -42,6 +42,10 @@ public class Keys {
     public static final String INTENT_ACTION = "com.solarized.firedown.INTENT_ACTION";
     public static final String UPDATE_META = "com.solarized.firedown.UDPATE_META";
     public static final String UPDATE_NAME = "com.solarized.firedown.UPDATE_NAME";
+    // The installer sessions the current install abandoned (UpdateInstaller,
+    // UpdateInstallPolicy.encodeSessions): their STATUS_FAILURE_ABORTED
+    // answers are ignored, not reported as a failed update.
+    public static final String UPDATE_ABANDONED_SESSIONS = "com.solarized.firedown.UPDATE_ABANDONED_SESSIONS";
     // DownloadManager hand-off: the worker enqueues the APK download and
     // records the enqueue id + the metadata UpdateDownloadReceiver needs to
     // verify the finished file (the broadcast only carries the download id).

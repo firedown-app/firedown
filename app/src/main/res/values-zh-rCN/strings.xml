@@ -619,6 +619,7 @@
     <string name="update_prompt_install_body">Firedown 有新版本可用。点击更新。</string>
     <string name="update_prompt_install_body_versioned">%1$s 已就绪。点按以更新。</string>
     <string name="update_prompt_install_title">Firedown 更新</string>
+    <string name="update_confirm_install_body">还差一步：点按以确认更新。</string>
     <string name="vault_decrypting">正在解密文件，请稍候…</string>
     <string name="vault_encrypting">正在加密文件，请稍候…</string>
     <string name="vault_unsupported">无法打开该文件。如要打开，请将其移出安全文件夹，然后重试。</string>

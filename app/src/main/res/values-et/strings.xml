@@ -455,6 +455,7 @@
     <string name="update_prompt_install_body">Uus versioon on valmis. Puuduta uuendamiseks.</string>
     <string name="update_prompt_install_body_versioned">%1$s on valmis. Puuduta uuendamiseks.</string>
     <string name="update_prompt_install_title">Firedowni uuendus</string>
+    <string name="update_confirm_install_body">Veel üks samm: puuduta uuenduse kinnitamiseks.</string>
     <string name="vault_decrypting">Faili dekrüpteerimine, palun oodake…</string>
     <string name="vault_encrypting">Faili krüptimine, palun oodake…</string>
     <string name="vault_unsupported">Seda faili ei saa avada. Avamiseks teisaldage see turvalisest kaustast välja ja proovige uuesti.</string>

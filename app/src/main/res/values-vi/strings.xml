@@ -1207,6 +1207,7 @@
     <string name="update_prompt_install_body">Phiên bản mới đã sẵn sàng. Nhấn để cập nhật.</string>
     <string name="update_prompt_install_body_versioned">%1$s đã sẵn sàng. Nhấn để cập nhật.</string>
     <string name="update_prompt_install_title">Bản cập nhật Firedown</string>
+    <string name="update_confirm_install_body">Còn một bước nữa: nhấn để xác nhận bản cập nhật.</string>
     <string name="webdav_address">Địa chỉ máy chủ</string>
     <string name="webdav_address_help">Địa chỉ WebDAV, hoặc chỉ tên máy chủ đối với Nextcloud và ownCloud.</string>
     <string name="webdav_checking">Đang kiểm tra máy chủ…</string>

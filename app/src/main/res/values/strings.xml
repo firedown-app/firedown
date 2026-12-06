@@ -974,6 +974,8 @@
     <!-- Versioned notification body; %1$s is the new version name. -->
     <string name="update_prompt_install_body_versioned">%1$s is ready. Tap to update.</string>
     <string name="update_prompt_install_title">Firedown update</string>
+    <!-- The notification of Android's own update confirmation, the step after "Tap to update". -->
+    <string name="update_confirm_install_body">One more step: tap to confirm the update.</string>
     <!-- The "Update ready" sheet (UpdateAvailableSheet) and the ⋮ menus'
          row. update_busy_*: what installing would stop, shown when the sheet
          is opened on purpose while it runs (installing closes Firedown). -->

@@ -447,6 +447,7 @@
     <string name="update_prompt_install_body">Uma nova versão está pronta. Toque para atualizar.</string>
     <string name="update_prompt_install_body_versioned">%1$s está pronta. Toque para atualizar.</string>
     <string name="update_prompt_install_title">Atualização do Firedown</string>
+    <string name="update_confirm_install_body">Só mais um passo: toque para confirmar a atualização.</string>
     <string name="vault_decrypting">Descriptografando arquivo, aguarde…</string>
     <string name="vault_encrypting">Criptografando arquivo, aguarde…</string>
     <string name="vault_unsupported">Não é possível abrir este arquivo. Para abrir, retire-o da Pasta segura e tente novamente.</string>

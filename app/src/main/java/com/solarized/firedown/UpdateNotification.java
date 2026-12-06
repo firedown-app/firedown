@@ -7,15 +7,16 @@ import android.app.PendingIntent;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageManager;
+import android.os.Build;
 import android.service.notification.StatusBarNotification;
 import android.text.TextUtils;
 
 import androidx.core.app.ActivityCompat;
 import androidx.core.app.NotificationCompat;
 import androidx.core.app.NotificationManagerCompat;
-import androidx.preference.PreferenceManager;
 
 import com.solarized.firedown.phone.LauncherActivity;
+import com.solarized.firedown.phone.SettingsActivity;
 import com.solarized.firedown.utils.BuildUtils;
 import com.solarized.firedown.utils.NotificationID;
 
@@ -107,10 +108,12 @@ public class UpdateNotification {
     }
 
     /**
-     * Android needs the user to confirm the update (the first self-update of
-     * an install another app put on the phone, or any update before Android
-     * 12) and Firedown, in the background, could not open that dialog: a
-     * notification whose tap opens it. Removed by the install's outcome.
+     * Android needs the user to confirm the update (any update before Android
+     * 12; from 12 on, while Firedown may not "Install unknown apps") and
+     * Firedown, in the background, could not open that dialog: a notification
+     * whose tap opens it. Removed by the install's outcome. Rare since "Tap to
+     * update" opens the sheet whenever the dialog is expected; this is the
+     * fallback when that guess was wrong or the app left the front mid-copy.
      */
     public static void showConfirmInstall(Context context, Intent confirmationIntent) {
         if (ActivityCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
@@ -121,11 +124,9 @@ public class UpdateNotification {
         PendingIntent contentIntent = PendingIntent.getActivity(context,
                 NotificationID.APK_UPDATE_CONFIRM_INSTALL, intent,
                 PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
-        String name = PreferenceManager.getDefaultSharedPreferences(context)
-                .getString(Keys.UPDATE_META, null);
-        CharSequence body = TextUtils.isEmpty(name)
-                ? context.getText(R.string.update_prompt_install_body)
-                : context.getString(R.string.update_prompt_install_body_versioned, name);
+        // Its own words, not "Tap to update" again: this is the step after
+        // that tap, and the same text read as a tap that did nothing.
+        CharSequence body = context.getText(R.string.update_confirm_install_body);
         NotificationCompat.Builder mBuilder = new NotificationCompat.Builder(context, App.UPDATES_NOTIFICATION_ID);
         mBuilder.setSmallIcon(R.drawable.ic_firedown_notification);
         mBuilder.setOnlyAlertOnce(true);
@@ -166,25 +167,53 @@ public class UpdateNotification {
         NotificationManagerCompat.from(context).cancel(NotificationID.APK_UPDATE_PROMPT_INSTALL);
     }
 
+    /** Firedown may install apps ("Install unknown apps"); false when unknown. */
+    private static boolean canRequestInstalls(Context context) {
+        try {
+            return context.getPackageManager().canRequestPackageInstalls();
+        } catch (RuntimeException e) {
+            return false;
+        }
+    }
+
+    /**
+     * "Tap to update": the verified update is ready. A silent update installs
+     * from the tap; one Android will confirm opens the update sheet
+     * ({@link UpdateInstallPolicy#confirmationExpected}).
+     */
     public static void showInstallPrompt(Context context, String versionName) {
         NotificationManagerCompat mNotificationManager = NotificationManagerCompat.from(context);
 
-        // Target the receiver directly — no Activity launch on tap
-        Intent intent = new Intent(context, UpdateInstallReceiver.class);
-        intent.setAction(UpdateInstallReceiver.ACTION_INSTALL_UPDATE);
-        intent.putExtra(Keys.UPDATE_NAME, versionName);
+        PendingIntent contentIntent;
+        if (UpdateInstallPolicy.confirmationExpected(Build.VERSION.SDK_INT, canRequestInstalls(context))) {
+            // Android will ask the user to confirm, and a dialog asked for
+            // from the background cannot open (Android 10+): it became a
+            // second notification with this one's words, so the tap seemed to
+            // do nothing. The tap opens the update sheet instead; its Update
+            // button installs with the app in front, so the dialog opens.
+            contentIntent = PendingIntent.getActivity(
+                    context,
+                    NotificationID.APK_UPDATE_PROMPT_INSTALL,
+                    SettingsActivity.openUpdateIntent(context),
+                    PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+        } else {
+            // A silent update: the receiver installs without opening the app.
+            Intent intent = new Intent(context, UpdateInstallReceiver.class);
+            intent.setAction(UpdateInstallReceiver.ACTION_INSTALL_UPDATE);
+            intent.putExtra(Keys.UPDATE_NAME, versionName);
 
-        // FLAG_IMMUTABLE is safe here — all extras are set at creation time.
-        // Only the PackageInstaller session callback PendingIntent needs
-        // FLAG_MUTABLE (system writes EXTRA_STATUS into it).
-        PendingIntent contentIntent = PendingIntent.getBroadcast(
-                context,
-                NotificationID.APK_UPDATE_PROMPT_INSTALL,
-                intent,
-                BuildUtils.hasAndroidS()
-                        ? PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT
-                        : PendingIntent.FLAG_UPDATE_CURRENT
-        );
+            // FLAG_IMMUTABLE is safe here — all extras are set at creation time.
+            // Only the PackageInstaller session callback PendingIntent needs
+            // FLAG_MUTABLE (system writes EXTRA_STATUS into it).
+            contentIntent = PendingIntent.getBroadcast(
+                    context,
+                    NotificationID.APK_UPDATE_PROMPT_INSTALL,
+                    intent,
+                    BuildUtils.hasAndroidS()
+                            ? PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT
+                            : PendingIntent.FLAG_UPDATE_CURRENT
+            );
+        }
 
         NotificationCompat.Builder mBuilder = new NotificationCompat.Builder(context, App.UPDATES_NOTIFICATION_ID);
         mBuilder.setSmallIcon(R.drawable.ic_firedown_notification);

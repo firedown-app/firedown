@@ -470,6 +470,7 @@
     <string name="update_prompt_install_body">Готова е нова версия. Докоснете, за да обновите.</string>
     <string name="update_prompt_install_body_versioned">%1$s е готова. Докоснете, за да обновите.</string>
     <string name="update_prompt_install_title">Обновяване на Firedown</string>
+    <string name="update_confirm_install_body">Още една стъпка: докоснете, за да потвърдите обновяването.</string>
     <string name="vault_decrypting">Файлът се декриптира, моля изчакайте…</string>
     <string name="vault_encrypting">Файлът се криптира, моля изчакайте…</string>
     <string name="vault_unsupported">Файлът не може да се отвори. За да го отворите, го преместете от Защитената папка и опитайте отново.</string>

@@ -619,6 +619,7 @@
     <string name="update_prompt_install_body">新しいバージョンのFiredownが利用可能です。タップして更新します。</string>
     <string name="update_prompt_install_body_versioned">%1$s の準備ができました。タップして更新してください。</string>
     <string name="update_prompt_install_title">Firedownの更新</string>
+    <string name="update_confirm_install_body">あと1ステップです。タップして更新を確定してください。</string>
     <string name="vault_decrypting">ファイルを復号化しています。お待ちください…</string>
     <string name="vault_encrypting">ファイルを暗号化しています。お待ちください…</string>
     <string name="vault_unsupported">このファイルを開けません。開くには、セーフフォルダの外に移動して、もう一度試してください。</string>

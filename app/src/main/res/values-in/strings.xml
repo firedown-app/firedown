@@ -1206,6 +1206,7 @@
     <string name="update_prompt_install_body">Versi baru sudah siap. Ketuk untuk memperbarui.</string>
     <string name="update_prompt_install_body_versioned">%1$s sudah siap. Ketuk untuk memperbarui.</string>
     <string name="update_prompt_install_title">Pembaruan Firedown</string>
+    <string name="update_confirm_install_body">Satu langkah lagi: ketuk untuk mengonfirmasi pembaruan.</string>
     <string name="webdav_address">Alamat server</string>
     <string name="webdav_address_help">Alamat WebDAV, atau cukup nama server untuk Nextcloud dan ownCloud.</string>
     <string name="webdav_checking">Memeriksa server…</string>

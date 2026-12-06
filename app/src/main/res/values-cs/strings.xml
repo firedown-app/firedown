@@ -496,6 +496,7 @@
     <string name="update_prompt_install_body">Nová verze je připravena. Klepnutím aktualizujte.</string>
     <string name="update_prompt_install_body_versioned">%1$s je připravena. Klepnutím aktualizujte.</string>
     <string name="update_prompt_install_title">Aktualizace Firedown</string>
+    <string name="update_confirm_install_body">Ještě jeden krok: klepnutím potvrďte aktualizaci.</string>
     <string name="vault_decrypting">Dešifrování souboru, čekejte prosím…</string>
     <string name="vault_encrypting">Šifrování souboru, čekejte prosím…</string>
     <string name="vault_unsupported">Tento soubor nelze otevřít. Chcete-li jej otevřít, přesuňte jej z bezpečné složky a zkuste to znovu.</string>

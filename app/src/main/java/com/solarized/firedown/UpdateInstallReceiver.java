@@ -82,6 +82,17 @@ public class UpdateInstallReceiver extends BroadcastReceiver {
 
         Log.d(TAG, "Session callback status: " + status);
 
+        // The answer to a leftover session the current install abandoned
+        // (UpdateInstaller.abandonLeftovers): STATUS_FAILURE_ABORTED for a
+        // session nobody waits for. Reported, it would post "Update failed"
+        // and end the new install's progress while its copy runs.
+        int sessionId = intent.getIntExtra(PackageInstaller.EXTRA_SESSION_ID, -1);
+        if (UpdateInstallPolicy.isAbandoned(
+                prefs.getString(Keys.UPDATE_ABANDONED_SESSIONS, null), sessionId)) {
+            Log.d(TAG, "ignoring the answer of abandoned session " + sessionId);
+            return;
+        }
+
         switch (status) {
             case PackageInstaller.STATUS_PENDING_USER_ACTION:
                 // Android's dialog takes over from the sheet / notification.

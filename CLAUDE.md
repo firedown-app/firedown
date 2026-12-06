@@ -5766,7 +5766,8 @@ is **~75 MB**, the APK 205 MB.
   the APK gone, the notification route, and a real update, then put back.
   **On Android 12+ Android installs the update WITHOUT a dialog** (the
   installer asks for `USER_ACTION_NOT_REQUIRED` and holds
-  `UPDATE_PACKAGES_WITHOUT_USER_ACTION`): the app is replaced before
+  `UPDATE_PACKAGES_WITHOUT_USER_ACTION`, once the user has let Firedown
+  "Install unknown apps"): the app is replaced before
   Android's answer reaches it, so the trace ends at INSTALLING with no IDLE,
   then "Firedown updated" is posted. The script takes whichever Android does
   (`wait_outcome`: dialog / updated / failed): the cancel path runs only
@@ -5909,13 +5910,55 @@ is **~75 MB**, the APK 205 MB.
     (`STATUS_PENDING_USER_ACTION` → `showConfirmInstall`, id
     `APK_UPDATE_CONFIRM_INSTALL`): Android drops an activity start from the
     background without a word, so with no activity of the app on screen the
-    dialog is also offered as a notification, removed by any outcome. This
-    is not only Android 10–11: `USER_ACTION_NOT_REQUIRED` holds only when
-    Firedown is the installer of record, so the FIRST self-update of an
-    install a browser or file manager put on the phone asks, on every
-    Android version. The periodic check doesn't re-post "Tap to update"
-    beside it (a tap would start a second session), and the prompt is named
-    after the APK on disk, not status.json's version.
+    dialog is also offered as a notification, removed by any outcome. Its
+    text is its own ("One more step: tap to confirm the update",
+    `update_confirm_install_body`): it used to repeat "Tap to update"
+    word for word, so the tap that led to it read as a tap that did
+    nothing. The dialog is not only Android 10–11. The mechanism (AOSP
+    `PackageInstallerSession`): Android 12+ grants `USER_ACTION_NOT_REQUIRED`
+    to an installer holding `UPDATE_PACKAGES_WITHOUT_USER_ACTION` that is the
+    installer of record OR is updating ITSELF (Firedown always is), but only
+    after the install-source check passes, i.e. once the user has let
+    Firedown "Install unknown apps" (`canRequestPackageInstalls`). An earlier
+    note here said "only the installer of record": the behaviour it
+    described is right (the first self-update of an install a browser or
+    file manager put on the phone asks, as nothing has granted that
+    permission yet), the reason was not. The periodic check doesn't re-post
+    "Tap to update" beside it, and the prompt is named after the APK on
+    disk, not status.json's version.
+  - **"Tap to update" opens the update sheet when Android will ask**
+    (`UpdateInstallPolicy.confirmationExpected`: below Android 12, or
+    without "Install unknown apps"; read when the notification is posted).
+    The tap used to install from the background in every case: the copy ran
+    (seconds), Android's dialog could not open from the background, and the
+    fallback notification above replaced the progress with the SAME words —
+    to the user, the tap did nothing, and tapping again started another
+    session. Now that tap is `PendingIntent.getActivity` to
+    `SettingsActivity.openUpdateIntent` (`screenIntent`, extra
+    `EXTRA_OPEN_UPDATE`): Settings → About (replacing the list, so Back
+    leaves) or the Settings screen already open (`onNewIntent`), with
+    `UpdateAvailableSheet.openOnPurpose` over it at the resume — posted
+    BEFORE `super.onResume` posts the sheet's own check, so the on-purpose
+    sheet wins; held while the lock screen covers it. The sheet's Update
+    then installs with the app in front, so the dialog opens. A silent
+    update keeps the broadcast (`UpdateInstallReceiver` →
+    `UpdateInstallWorker`): installing needs no app. A wrong guess either
+    way still ends in an install: the sheet installs silently, or the
+    fallback notification brings the dialog. Sketch:
+    `sketches/update-tap-flow.html`.
+  - **An install abandons the app's leftover installer sessions first**
+    (`UpdateInstaller.abandonLeftovers`, `getMySessions` →
+    `abandonSession`). A committed session whose dialog was never answered
+    (its notification swiped, the dialog left with Home) stays with Android
+    holding a whole copy of the APK until it expires, and each new tap made
+    another. One install runs at a time, so any session found is a leftover.
+    Android answers an abandoned committed session with
+    `STATUS_FAILURE_ABORTED`, while the new install is copying; its ids are
+    stored BEFORE abandoning (`UPDATE_ABANDONED_SESSIONS`) and the receiver
+    ignores an answer for one of them (`UpdateInstallPolicy.isAbandoned`),
+    or it would post "Update failed" and end the new install's progress.
+    The leftover's confirm notification is cancelled with it. Pinned by
+    `UpdateInstallPolicyTest` (update harness, four mutants).
   - **No update check is expedited** (`UpdateScheduler`): on Android 11 and
     older WorkManager runs expedited work as a foreground service and calls
     `getForegroundInfo()`, which `UpdateWorker` doesn't implement (the

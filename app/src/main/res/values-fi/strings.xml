@@ -486,6 +486,7 @@
     <string name="update_prompt_install_body">Uusi versio on valmis. Päivitä napauttamalla.</string>
     <string name="update_prompt_install_body_versioned">%1$s on valmis. Päivitä napauttamalla.</string>
     <string name="update_prompt_install_title">Firedownin päivitys</string>
+    <string name="update_confirm_install_body">Vielä yksi vaihe: vahvista päivitys napauttamalla.</string>
     <string name="vault_decrypting">Puretaan tiedostoa, odota…</string>
     <string name="vault_encrypting">Salataan tiedostoa, odota…</string>
     <string name="vault_unsupported">Tätä tiedostoa ei voi avata. Avaa se siirtämällä se pois Turvakansiosta ja yritä uudelleen.</string>

@@ -516,6 +516,7 @@
     <string name="update_prompt_install_body">Een nieuwe versie staat klaar. Tik om bij te werken.</string>
     <string name="update_prompt_install_body_versioned">%1$s staat klaar. Tik om bij te werken.</string>
     <string name="update_prompt_install_title">Firedown-update</string>
+    <string name="update_confirm_install_body">Nog één stap: tik om de update te bevestigen.</string>
     <string name="vault_decrypting">Het bestand wordt gedecodeerd. Even geduld a.u.b....</string>
     <string name="vault_encrypting">Bestand versleutelen, even geduld a.u.b....</string>
     <string name="vault_unsupported">Kan dit bestand niet openen. Om het te openen, verplaatst u het uit de Beveiligde map en probeert u het opnieuw.</string>

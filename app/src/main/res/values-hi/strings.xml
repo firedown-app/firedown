@@ -429,6 +429,7 @@
     <string name="update_prompt_install_body">नया संस्करण तैयार है। अपडेट करने के लिए टैप करें।</string>
     <string name="update_prompt_install_body_versioned">%1$s तैयार है। अपडेट करने के लिए टैप करें।</string>
     <string name="update_prompt_install_title">Firedown अपडेट</string>
+    <string name="update_confirm_install_body">बस एक कदम और: अपडेट की पुष्टि करने के लिए टैप करें।</string>
     <string name="vault_decrypting">फ़ाइल को डिक्रिप्ट किया जा रहा है, कृपया प्रतीक्षा करें…</string>
     <string name="vault_encrypting">फ़ाइल एन्क्रिप्ट की जा रही है, कृपया प्रतीक्षा करें…</string>
     <string name="vault_unsupported">यह फ़ाइल नहीं खुल सकती. खोलने के लिए, इसे सुरक्षित फ़ोल्डर से बाहर निकालें और पुनः प्रयास करें.</string>

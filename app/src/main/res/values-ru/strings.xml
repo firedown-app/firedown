@@ -528,6 +528,7 @@
     <string name="update_prompt_install_body">Новая версия готова. Нажмите, чтобы обновить.</string>
     <string name="update_prompt_install_body_versioned">%1$s готова. Нажмите, чтобы обновить.</string>
     <string name="update_prompt_install_title">Обновление Firedown</string>
+    <string name="update_confirm_install_body">Ещё один шаг: нажмите, чтобы подтвердить обновление.</string>
     <string name="vault_decrypting">Расшифровка файла, пожалуйста, подождите…</string>
     <string name="vault_encrypting">Шифрование файла, пожалуйста, подождите…</string>
     <string name="vault_unsupported">Не могу открыть этот файл. Чтобы открыть, переместите его из безопасной папки и повторите попытку.</string>

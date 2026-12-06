@@ -516,6 +516,7 @@
     <string name="update_prompt_install_body">Yeni bir sürüm hazır. Güncellemek için dokunun.</string>
     <string name="update_prompt_install_body_versioned">%1$s hazır. Güncellemek için dokunun.</string>
     <string name="update_prompt_install_title">Firedown güncellemesi</string>
+    <string name="update_confirm_install_body">Bir adım daha: güncellemeyi onaylamak için dokunun.</string>
     <string name="vault_decrypting">Dosyanın şifresi çözülüyor, lütfen bekleyin…</string>
     <string name="vault_encrypting">Dosya şifreleniyor, lütfen bekleyin…</string>
     <string name="vault_unsupported">Bu dosya açılamıyor. Açmak için onu Güvenli Klasörün dışına taşıyın ve tekrar deneyin.</string>

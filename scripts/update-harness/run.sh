@@ -4,8 +4,10 @@
 #
 #   1. JUnit: app/src/test's UpdatePatchTest, UpdatePlanTest,
 #      UpdateManifestTest, UpdateInstallProgressTest (the install tap's
-#      states) and UpdatePromptPolicyTest (when the sheet opens by
-#      itself) — the same tests ./gradlew testDebugUnitTest runs.
+#      states), UpdatePromptPolicyTest (when the sheet opens by itself) and
+#      UpdateInstallPolicyTest (when "Tap to update" opens the sheet, which
+#      installer answers are a leftover's) — the same tests
+#      ./gradlew testDebugUnitTest runs.
 #   1b. The download state machine (UpdateFlowHarness): the REAL
 #      UpdateDownloader + UpdateFinalizeWorker against fakes of DownloadManager,
 #      WorkManager and SharedPreferences — the patch / .xz / APK ladder,
@@ -110,6 +112,7 @@ copy main com/solarized/firedown/UpdateManifest.java
 copy main com/solarized/firedown/UpdatePlan.java
 copy main com/solarized/firedown/UpdateInstallProgress.java
 copy main com/solarized/firedown/UpdatePromptPolicy.java
+copy main com/solarized/firedown/UpdateInstallPolicy.java
 copy updatetool com/solarized/firedown/update/UpdateDiff.java
 copy updatetool com/solarized/firedown/update/UpdateTool.java
 copy test com/solarized/firedown/update/UpdatePatchTest.java
@@ -117,6 +120,7 @@ copy test com/solarized/firedown/UpdatePlanTest.java
 copy test com/solarized/firedown/UpdateManifestTest.java
 copy test com/solarized/firedown/UpdateInstallProgressTest.java
 copy test com/solarized/firedown/UpdatePromptPolicyTest.java
+copy test com/solarized/firedown/UpdateInstallPolicyTest.java
 cp -r "$HERE/stub/." "$SRC/"
 cp -r "$HERE/src/." "$SRC/"
 
@@ -126,7 +130,7 @@ compile() { # src-dir classes-dir
     javac -nowarn -proc:none -encoding UTF-8 -d "$2" -cp "$CP" $(find "$1" -name '*.java') 2>&1 \
         | grep -v '^Picked up JAVA_TOOL_OPTIONS'
 }
-TESTS="com.solarized.firedown.update.UpdatePatchTest com.solarized.firedown.UpdatePlanTest com.solarized.firedown.UpdateManifestTest com.solarized.firedown.UpdateInstallProgressTest com.solarized.firedown.UpdatePromptPolicyTest"
+TESTS="com.solarized.firedown.update.UpdatePatchTest com.solarized.firedown.UpdatePlanTest com.solarized.firedown.UpdateManifestTest com.solarized.firedown.UpdateInstallProgressTest com.solarized.firedown.UpdatePromptPolicyTest com.solarized.firedown.UpdateInstallPolicyTest"
 junit() { # classes-dir test-classes… ; output to $OUT/junit.log
     cls=$1
     shift
@@ -147,7 +151,8 @@ if [ "${ANDROID_COMPILE:-1}" != 0 ]; then
     cp -r "$HERE/android-stub/." "$AC/src/"
     for f in Keys UpdateInstaller UpdateInstallReceiver UpdateNotification UpdateInstallWorker UpdateWorker \
              UpdateScheduler UpdateReadyLiveData UpdateDownloader UpdateInstallProgress UpdateFinalizeWorker \
-             UpdateManifest UpdatePlan UpdateInstalledApk UpdateDirectDownload UpdateDirectDownloadWorker; do
+             UpdateManifest UpdatePlan UpdateInstalledApk UpdateDirectDownload UpdateDirectDownloadWorker \
+             UpdateInstallPolicy; do
         cp "$ROOT/app/src/main/java/com/solarized/firedown/$f.java" "$AC/src/com/solarized/firedown/"
     done
     cp "$ROOT/app/src/main/java/com/solarized/firedown/utils/NotificationID.java" "$AC/src/com/solarized/firedown/utils/"
@@ -341,6 +346,12 @@ if [ "${MUTANTS:-1}" != 0 ]; then
     mutant 'the sheet opens while something runs' $Q 's/if \(!ready \|\| snoozed \|\| busy != Busy\.NONE\)/if (!ready || snoozed)/' $QT
     mutant 'the sheet opens on the lock screen' $Q 's/default:\n(\s*)return false;/default:\n$1return firstScreen;/' $QT
     mutant 'reminders never end' $Q 's/count >= MAX_PROMPTS \? Long\.MAX_VALUE/false ? Long.MAX_VALUE/' $QT
+    P=com/solarized/firedown/UpdateInstallPolicy.java
+    PT=com.solarized.firedown.UpdateInstallPolicyTest
+    mutant 'the confirmation guessed from the Android version alone' $P 's/return sdkInt < SDK_SILENT_SELF_UPDATE \|\| !canRequestInstalls;/return sdkInt < SDK_SILENT_SELF_UPDATE;/' $PT
+    mutant 'the confirmation guessed from the permission alone' $P 's/return sdkInt < SDK_SILENT_SELF_UPDATE \|\| !canRequestInstalls;/return !canRequestInstalls;/' $PT
+    mutant 'any session taken for an abandoned one' $P 's/if \(Integer\.parseInt\(part\.trim\(\)\) == sessionId\)/if (part.contains(String.valueOf(sessionId)))/' $PT
+    mutant 'a missing session id taken for an abandoned one' $P 's/\|\| sessionId < 0\)/)/' $PT
 fi
 
 echo "== 4. Gradle: app/release.gradle releaseStatus"

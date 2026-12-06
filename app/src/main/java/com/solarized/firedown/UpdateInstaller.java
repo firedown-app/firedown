@@ -21,6 +21,8 @@ import java.io.FileInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.util.ArrayList;
+import java.util.List;
 
 public final class UpdateInstaller {
 
@@ -111,6 +113,7 @@ public final class UpdateInstaller {
         PackageInstaller.Session session = null;
         boolean committed = false;
         try {
+            abandonLeftovers(context);
             session = createSession(context);
 
             // `out` is now closed by try-with-resources too. It used to be
@@ -257,6 +260,52 @@ public final class UpdateInstaller {
             Log.d(TRACE_TAG, "phase=" + s.phase + " percent=" + s.percent
                     + " gen=" + s.generation + " notif=" + s.fromNotification);
         }
+    }
+
+    /**
+     * Abandons this app's own installer sessions left from an earlier install.
+     * A committed session whose confirmation was never answered (the dialog's
+     * notification swiped away, the dialog closed with Home) stays with
+     * Android holding a whole copy of the APK, ~200 MB, until it expires, and
+     * every new tap used to add one more. One install runs at a time
+     * ({@code sProgress}), so any session found here is a leftover: the new
+     * one replaces it, and its stale confirmation notification goes too.
+     *
+     * <p>Android answers an abandoned committed session with
+     * {@code STATUS_FAILURE_ABORTED}; the ids are written BEFORE abandoning so
+     * the receiver, reading them, ignores that answer instead of announcing
+     * "Update failed" in the middle of this install.
+     */
+    private static void abandonLeftovers(Context context) {
+        PackageInstaller packageInstaller = context.getPackageManager().getPackageInstaller();
+        List<PackageInstaller.SessionInfo> mine;
+        try {
+            mine = packageInstaller.getMySessions();
+        } catch (RuntimeException e) {
+            Log.w(TAG, "could not list installer sessions", e);
+            return;
+        }
+        List<Integer> ids = new ArrayList<>();
+        for (PackageInstaller.SessionInfo info : mine) {
+            ids.add(info.getSessionId());
+        }
+        PreferenceManager.getDefaultSharedPreferences(context)
+                .edit()
+                .putString(Keys.UPDATE_ABANDONED_SESSIONS, UpdateInstallPolicy.encodeSessions(ids))
+                .apply();
+        if (ids.isEmpty()) {
+            return;
+        }
+        for (int id : ids) {
+            try {
+                packageInstaller.abandonSession(id);
+                Log.d(TAG, "abandoned leftover installer session " + id);
+            } catch (RuntimeException e) {
+                // Gone already, or not abandonable: the new session goes ahead.
+                Log.w(TAG, "could not abandon installer session " + id, e);
+            }
+        }
+        UpdateNotification.cancelConfirmInstall(context);
     }
 
     private static PackageInstaller.Session createSession(Context context) throws IOException {

@@ -2,6 +2,7 @@ package com.solarized.firedown.phone;
 
 import android.app.Activity;
 import android.content.ComponentName;
+import android.content.Context;
 import android.content.Intent;
 import android.os.Bundle;
 
@@ -19,6 +20,7 @@ import com.solarized.firedown.BaseActivity;
 import com.solarized.firedown.IntentActions;
 import com.solarized.firedown.Keys;
 import com.solarized.firedown.R;
+import com.solarized.firedown.UpdateAvailableSheet;
 import com.solarized.firedown.UpdatePromptPolicy;
 
 public class SettingsActivity extends BaseActivity {
@@ -54,6 +56,25 @@ public class SettingsActivity extends BaseActivity {
     public static final String EXTRA_OPEN_ADDON_OPTIONS = "com.solarized.firedown.extra.OPEN_ADDON_OPTIONS";
     /** The add-on update review notification's tap: that add-on's page, with its update's question. */
     public static final String EXTRA_REVIEW_ADDON_UPDATE = "com.solarized.firedown.extra.REVIEW_ADDON_UPDATE";
+    /**
+     * The "Tap to update" notification's tap when Android will ask to confirm
+     * the update: Settings → About with the update sheet open over it, so the
+     * install starts with the app in front and Android's dialog can open.
+     */
+    public static final String EXTRA_OPEN_UPDATE = "com.solarized.firedown.extra.OPEN_UPDATE";
+
+    /** Opens the update sheet ({@link #EXTRA_OPEN_UPDATE}) from a notification. */
+    @NonNull
+    public static Intent openUpdateIntent(@NonNull Context context) {
+        return screenIntent(context, SettingsActivity.class).putExtra(EXTRA_OPEN_UPDATE, true);
+    }
+
+    /**
+     * The update sheet is to open at the next resume (onCreate or onNewIntent
+     * saw {@link #EXTRA_OPEN_UPDATE}). Kept until it opens: under the lock
+     * screen it waits for the resume after unlocking.
+     */
+    private boolean mOpenUpdateSheet;
 
     /**
      * Opens {@code url} in a Firedown tab and closes Settings. Every link row in
@@ -213,6 +234,16 @@ public class SettingsActivity extends BaseActivity {
             // permission question comes up over the add-on's page.
             mAddonManager.reviewUpdate(reviewId);
         }
+        // "Tap to update" (Android will confirm): About, with the sheet over
+        // it at the resume. About replaces the settings list, so Back leaves
+        // to where the user was, like the other deep links.
+        if (savedInstanceState == null && getIntent().getBooleanExtra(EXTRA_OPEN_UPDATE, false)) {
+            NavOptions opts = new NavOptions.Builder()
+                    .setPopUpTo(R.id.settings, true)
+                    .build();
+            navController.navigate(R.id.settings_about, null, opts);
+            mOpenUpdateSheet = true;
+        }
         String addonOptionsId = getIntent().getStringExtra(EXTRA_OPEN_ADDON_OPTIONS);
         if (savedInstanceState == null && addonOptionsId != null) {
             NavOptions opts = new NavOptions.Builder()
@@ -288,6 +319,35 @@ public class SettingsActivity extends BaseActivity {
 
 
 
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        // Settings already open (screenIntent reuses it): the sheet opens over
+        // the screen it shows, which keeps its state.
+        if (intent.getBooleanExtra(EXTRA_OPEN_UPDATE, false)) {
+            mOpenUpdateSheet = true;
+        }
+    }
+
+    @Override
+    protected void onResume() {
+        if (mOpenUpdateSheet) {
+            // Posted BEFORE super.onResume posts the sheet's own check, so the
+            // sheet opens as asked for (openOnPurpose: no place, busy or
+            // snooze rule, and closing it snoozes nothing) and that check
+            // then finds it by its tag.
+            getWindow().getDecorView().post(() -> {
+                if (!mOpenUpdateSheet || mPaused || isFinishing() || isDestroyed()
+                        || mAppLock.isLocked()) {
+                    return;
+                }
+                mOpenUpdateSheet = false;
+                UpdateAvailableSheet.openOnPurpose(this, getSupportFragmentManager());
+            });
+        }
+        super.onResume();
     }
 
     /**

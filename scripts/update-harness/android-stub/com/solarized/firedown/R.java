@@ -6,6 +6,7 @@ public final class R {
             update_auto_update_success_title = 3, update_auto_update_success_body = 4,
             update_auto_update_success_default_body = 5, update_prompt_install_title = 6,
             update_prompt_install_body = 7, update_prompt_install_body_versioned = 8,
-            update_install_installing = 9, update_install_preparing = 10, update_check_running = 11;
+            update_install_installing = 9, update_install_preparing = 10, update_check_running = 11,
+            update_confirm_install_body = 12;
     }
 }

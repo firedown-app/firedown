@@ -627,6 +627,7 @@
     <string name="update_prompt_install_body">Une nouvelle version de Firedown est disponible. Touchez pour mettre à jour.</string>
     <string name="update_prompt_install_body_versioned">%1$s est prête. Touchez pour mettre à jour.</string>
     <string name="update_prompt_install_title">Mise à jour de Firedown</string>
+    <string name="update_confirm_install_body">Encore une étape : touchez pour confirmer la mise à jour.</string>
     <string name="vault_decrypting">Décryptage du fichier, veuillez patienter…</string>
     <string name="vault_encrypting">Cryptage du fichier, veuillez patienter…</string>
     <string name="vault_unsupported">Impossible d\'ouvrir ce fichier. Pour l\'ouvrir, retirez-le du dossier sécurisé et réessayez.</string>
