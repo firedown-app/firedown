@@ -15,13 +15,15 @@ import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.TextView;
-import android.widget.Toast;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
+import androidx.fragment.app.FragmentActivity;
 import androidx.fragment.app.FragmentManager;
 
 import com.google.android.material.button.MaterialButton;
+import com.google.android.material.snackbar.Snackbar;
+import com.solarized.firedown.BaseActivity;
 import com.solarized.firedown.UpdateAvailableSheet;
 import com.solarized.firedown.R;
 import com.solarized.firedown.phone.dialogs.BaseBottomSheetDialogFragment;
@@ -48,7 +50,7 @@ import okhttp3.OkHttpClient;
  *   <li><b>Send report</b> — the filled hero: one-tap anonymous POST of
  *       the stored report JSON to the api's /v1/crash collector
  *       ({@link CrashUploader}) — no GitHub account, no paste. Success
- *       toasts and dismisses (which sweeps the pending files); failure
+ *       says so on the screen underneath and dismisses (which sweeps the pending files); failure
  *       keeps the sheet up so Copy/Report remain the fallback.</li>
  *   <li><b>Report</b> — opens the pre-filled GitHub new-issue URL
  *       in the system browser; the URL body is capped at ~6KB, so we
@@ -226,13 +228,11 @@ public class CrashReportSheet extends BaseBottomSheetDialogFragment {
                 return;
             }
             if (ok) {
-                Toast.makeText(requireContext(),
-                        R.string.crash_sheet_sent, Toast.LENGTH_SHORT).show();
+                sayOnScreen(R.string.crash_sheet_sent);
                 dismissAllowingStateLoss();
             } else {
                 send.setEnabled(true);
-                Toast.makeText(requireContext(),
-                        R.string.crash_sheet_send_failed, Toast.LENGTH_LONG).show();
+                sayOnSheet(R.string.crash_sheet_send_failed);
             }
         });
     }
@@ -250,8 +250,7 @@ public class CrashReportSheet extends BaseBottomSheetDialogFragment {
             intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
             startActivity(intent);
         } catch (Throwable t) {
-            Toast.makeText(requireContext(),
-                    R.string.crash_sheet_open_failed, Toast.LENGTH_LONG).show();
+            sayOnSheet(R.string.crash_sheet_open_failed);
             return;
         }
         dismissAllowingStateLoss();
@@ -260,9 +259,42 @@ public class CrashReportSheet extends BaseBottomSheetDialogFragment {
     private void onCopy() {
         if (mReport == null) return;
         copyToClipboard(CrashReportUrlBuilder.fullText(mReport));
-        Toast.makeText(requireContext(),
-                R.string.crash_sheet_copied, Toast.LENGTH_SHORT).show();
+        sayOnScreen(R.string.crash_sheet_copied);
         dismissAllowingStateLoss();
+    }
+
+    /**
+     * A message for a sheet that stays open (a failure): shown in the
+     * sheet's own window, anchored above Send so Send, Copy and Report (the
+     * fallbacks) stay visible under it.
+     */
+    private void sayOnSheet(int res) {
+        View view = getView();
+        if (view == null) {
+            return;
+        }
+        Snackbar snackbar = Snackbar.make(view, res, Snackbar.LENGTH_LONG);
+        View send = view.findViewById(R.id.crash_send);
+        if (send != null) {
+            snackbar.setAnchorView(send);
+        }
+        snackbar.show();
+    }
+
+    /**
+     * A message for a sheet that is about to close: shown by the screen
+     * underneath, above its bottom bar like the app's other messages, so it
+     * outlives the sheet.
+     */
+    private void sayOnScreen(int res) {
+        FragmentActivity activity = getActivity();
+        if (!(activity instanceof BaseActivity)) {
+            return;
+        }
+        Snackbar snackbar = ((BaseActivity) activity).screenSnackbar(getString(res));
+        if (snackbar != null) {
+            snackbar.show();
+        }
     }
 
     /**

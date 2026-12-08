@@ -666,7 +666,7 @@ public class BrowserOptionFragment extends BaseFocusFragment implements OnItemCl
                 urls.add(url);
             }
         }
-        CaptureUrlActions.copy(requireContext(), urls);
+        CaptureUrlActions.copy(requireView(), urls);
         invalidateActionMode();
     }
 

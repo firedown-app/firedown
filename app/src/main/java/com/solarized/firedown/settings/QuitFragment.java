@@ -2,19 +2,16 @@ package com.solarized.firedown.settings;
 
 import android.content.SharedPreferences;
 import android.os.Bundle;
-import android.util.Log;
 
 import androidx.annotation.Nullable;
-import androidx.preference.CheckBoxPreference;
 import androidx.preference.Preference;
 import androidx.preference.PreferenceGroup;
+import androidx.preference.TwoStatePreference;
 import com.solarized.firedown.Preferences;
 import com.solarized.firedown.R;
 
 
 public class QuitFragment extends BasePreferenceFragment implements SharedPreferences.OnSharedPreferenceChangeListener {
-
-    private static final String TAG = QuitFragment.class.getName();
 
 
     @Override
@@ -31,7 +28,7 @@ public class QuitFragment extends BasePreferenceFragment implements SharedPrefer
             if (preference instanceof PreferenceGroup group) {
                 for (int i = 0; i < group.getPreferenceCount(); i++) {
                     Preference groupPreference = group.getPreference(i);
-                    if(groupPreference instanceof CheckBoxPreference) {
+                    if (isWhatToDelete(groupPreference)) {
                         groupPreference.setEnabled(true);
                     }
                 }
@@ -73,10 +70,9 @@ public class QuitFragment extends BasePreferenceFragment implements SharedPrefer
             if (preference instanceof PreferenceGroup group) {
                 for (int i = 0; i < group.getPreferenceCount(); i++) {
                     Preference groupPreference = group.getPreference(i);
-                    if(groupPreference instanceof CheckBoxPreference) {
-                        Log.d(TAG, "onSharedPreferencesChanged key: + "  +group.getPreference(i).getKey());
+                    if (isWhatToDelete(groupPreference)) {
                         groupPreference.setEnabled(value);
-                        ((CheckBoxPreference) groupPreference).setChecked(value);
+                        ((TwoStatePreference) groupPreference).setChecked(value);
                     }
                 }
             }
@@ -84,5 +80,13 @@ public class QuitFragment extends BasePreferenceFragment implements SharedPrefer
         }
     }
 
-
+    /**
+     * One of the rows naming what to delete on quit. They are switches like
+     * the master "Quit" row above them, so tell them apart by key: the master
+     * switch must never be disabled or set by its own change.
+     */
+    private static boolean isWhatToDelete(Preference preference) {
+        return preference instanceof TwoStatePreference
+                && !Preferences.SETTINGS_QUIT_PREF.equals(preference.getKey());
+    }
 }

@@ -337,7 +337,7 @@ public abstract class BaseActivity extends AppCompatActivity implements IntentHa
      * the activity's content frame.
      */
     @Nullable
-    private Snackbar screenSnackbar(@NonNull String text) {
+    public Snackbar screenSnackbar(@NonNull String text) {
         Fragment current = null;
         if (mActivityContentFrame != null) {
             Fragment host = mActivityContentFrame.getFragment();

@@ -26,6 +26,7 @@
         <item name="colorOutline">@color/md_theme_outline</item>
         <item name="colorOutlineVariant">@color/md_theme_outlineVariant</item>
         <item name="brandInk">@color/brand_ink</item>
+        <item name="progressInk">@color/progress_indicator</item>
         <item name="colorSurfaceInverse">@color/md_theme_inverseSurface</item>
         <item name="colorOnSurfaceInverse">@color/md_theme_inverseOnSurface</item>
         <item name="colorPrimaryInverse">@color/md_theme_inversePrimary</item>
@@ -79,6 +80,7 @@
         <!-- Primary -->
         <item name="colorPrimary">@color/incognito_primary</item>
         <item name="brandInk">@color/incognito_primary</item>
+        <item name="progressInk">@color/incognito_primary</item>
         <item name="colorOnPrimary">@color/incognito_on_surface</item>
         <item name="colorPrimaryContainer">@color/incognito_primary_container</item>
         <item name="colorOnPrimaryContainer">@color/incognito_on_primary_container</item>

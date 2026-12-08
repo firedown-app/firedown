@@ -67,4 +67,12 @@
          is what lets a theme remap it: the incognito overlay and the Vault
          theme map it to their own primary). -->
     <attr name="brandInk" format="color" />
+
+    <!-- The colour of a spinner or progress line: @color/progress_indicator
+         (#DB4444 light, the brand coral dark), which keeps 3:1 on the light
+         page where the brand coral does not. The incognito overlay and the
+         Vault theme map it to their own primary, as for brandInk. Every theme
+         that defines brandInk defines this too: a layout reading it under a
+         theme without it fails at inflate. -->
+    <attr name="progressInk" format="color" />
 </resources>

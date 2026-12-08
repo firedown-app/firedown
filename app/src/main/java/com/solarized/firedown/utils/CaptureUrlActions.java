@@ -5,10 +5,11 @@ import android.content.ClipboardManager;
 import android.content.Context;
 import android.os.Build;
 import android.text.TextUtils;
-import android.widget.Toast;
+import android.view.View;
 
 import androidx.annotation.Nullable;
 
+import com.google.android.material.snackbar.Snackbar;
 import com.solarized.firedown.R;
 import com.solarized.firedown.data.entity.BrowserDownloadEntity;
 import com.solarized.firedown.ffmpegutils.FFmpegEntity;
@@ -94,10 +95,11 @@ public final class CaptureUrlActions {
      * clipboard service must never crash the app (the AutoCompleteView
      * hardening rule). Nothing to copy → nothing happens.
      */
-    public static void copy(Context context, List<String> urls) {
+    public static void copy(View anchor, List<String> urls) {
         if (urls == null || urls.isEmpty()) {
             return;
         }
+        Context context = anchor.getContext();
         try {
             ClipboardManager cm = (ClipboardManager)
                     context.getSystemService(Context.CLIPBOARD_SERVICE);
@@ -110,13 +112,13 @@ public final class CaptureUrlActions {
         } catch (RuntimeException ignored) {
             return;
         }
-        // Android 13+ draws its own clipboard confirmation overlay; a toast on
-        // top of it is a duplicate, so confirm only below that. TalkBack
-        // announces the toast, which is the screen-reader confirmation.
+        // Android 13+ draws its own clipboard confirmation overlay; a message
+        // on top of it is a duplicate, so confirm only below that. TalkBack
+        // announces the Snackbar, which is the screen-reader confirmation.
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
             int n = urls.size();
-            Toast.makeText(context, context.getResources().getQuantityString(
-                    R.plurals.capture_urls_copied, n, n), Toast.LENGTH_SHORT).show();
+            Snackbar.make(anchor, context.getResources().getQuantityString(
+                    R.plurals.capture_urls_copied, n, n), Snackbar.LENGTH_SHORT).show();
         }
     }
 }

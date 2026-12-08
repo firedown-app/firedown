@@ -1,16 +1,19 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Action view for the capture toolbar's "scanning" spinner (action_progress).
-     Sized as a standard 48dp toolbar action slot with a 24dp indeterminate
-     spinner in the brand orange. -->
+     A standard 48dp toolbar action slot holding an 18dp indeterminate
+     indicator in ?attr/progressInk, so a private tab's sheet takes the
+     incognito colour. -->
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="48dp"
-    android:layout_height="48dp"
-    android:padding="12dp">
+    android:layout_height="48dp">
 
-    <ProgressBar
-        style="?android:attr/progressBarStyleSmall"
-        android:layout_width="match_parent"
-        android:layout_height="match_parent"
+    <com.google.android.material.progressindicator.CircularProgressIndicator
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="center"
         android:indeterminate="true"
-        android:indeterminateTint="@color/brand_orange" />
+        app:indicatorColor="?attr/progressInk"
+        app:indicatorSize="18dp"
+        app:trackThickness="2dp" />
 </FrameLayout>

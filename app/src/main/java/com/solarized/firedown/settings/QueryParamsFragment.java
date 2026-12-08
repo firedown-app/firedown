@@ -2,14 +2,14 @@ package com.solarized.firedown.settings;
 
 import android.os.Bundle;
 import android.text.InputType;
-import android.widget.Toast;
 
 import androidx.annotation.NonNull;
-import androidx.appcompat.app.AlertDialog;
 import androidx.preference.CheckBoxPreference;
 import androidx.preference.EditTextPreference;
 import androidx.preference.PreferenceCategory;
 
+import com.google.android.material.dialog.MaterialAlertDialogBuilder;
+import com.google.android.material.snackbar.Snackbar;
 import com.solarized.firedown.Preferences;
 import com.solarized.firedown.R;
 import com.solarized.firedown.settings.ui.RemovableCheckBoxPreference;
@@ -106,7 +106,7 @@ public class QueryParamsFragment extends BasePreferenceFragment {
 
     private void addParam(@NonNull String name) {
         if (!isValid(name)) {
-            Toast.makeText(requireContext(), R.string.settings_query_param_invalid, Toast.LENGTH_SHORT).show();
+            Snackbar.make(requireView(), R.string.settings_query_param_invalid, Snackbar.LENGTH_SHORT).show();
             return;
         }
         Set<String> active = activeSet();
@@ -114,9 +114,9 @@ public class QueryParamsFragment extends BasePreferenceFragment {
         Set<String> defaults = defaultSet();
         boolean alreadyKnown = active.contains(name) || defaults.contains(name) || user.contains(name);
         if (alreadyKnown && active.contains(name)) {
-            Toast.makeText(requireContext(),
+            Snackbar.make(requireView(),
                     getString(R.string.settings_query_param_already_exists, name),
-                    Toast.LENGTH_SHORT).show();
+                    Snackbar.LENGTH_SHORT).show();
             return;
         }
         if (!defaults.contains(name)) {
@@ -129,7 +129,7 @@ public class QueryParamsFragment extends BasePreferenceFragment {
     }
 
     private void deleteUserParam(@NonNull String name) {
-        new AlertDialog.Builder(requireContext())
+        new MaterialAlertDialogBuilder(requireContext())
                 .setTitle(R.string.settings_query_param_remove_title)
                 .setMessage(getString(R.string.settings_query_param_remove_message, name))
                 .setNegativeButton(android.R.string.cancel, null)

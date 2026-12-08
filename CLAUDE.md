@@ -13811,8 +13811,8 @@ here:
     `surfaceContainerHigh`.) **`colorSecondary` itself stays CORAL** —
     `Theme.FireDown` sets no `colorControlActivated` and no
     `android:colorAccent`, so Material3 resolves the tint of every bare
-    platform widget through it (the unstyled `<ProgressBar>`s — the Backups
-    stream screen's today; any checkbox/switch/seekbar/cursor added later).
+    platform widget through it (an unstyled `<ProgressBar>`, none left in a
+    layout today; any checkbox/switch/seekbar/cursor added later).
     Giving it the peach turned those spinners **dark brown** on the
     since-removed Add-storage-credit screen. The peach is a *container* role;
     a token
@@ -13877,6 +13877,29 @@ here:
     It also fixes the label-prominence inversion for free: on a near-black page
     grey text gets ~10.9:1 for nothing, so a DARK fill could never make its label
     out-rank the unchecked neighbour (white on `#793A0D` caps at 8.66:1).
+- **Wallpaper colour (Material You / `DynamicColors`) is DECIDED AGAINST
+  (2026-12, maintainer, reviewed with Fable on a sketched comparison).** Full
+  dynamic colour replaces only what a theme ATTRIBUTE reads: buttons, washes,
+  `colorPrimary` consumers turn the wallpaper's hue while everything that
+  reads a named colour stays coral (`chip_checked_*`, `progress_indicator`,
+  `brand_ink`, `mime_fallback_*`, `storage_*`, the ~95 `R.color` reads in
+  Java, the hex literals in drawables, the GeckoView selection accent). The
+  result is a blue button beside a coral chip, check and progress bar, and
+  every contrast measured in this file assumes the fixed grounds. It also
+  collapses the triad's three roles into one hue family. A "wallpaper greys
+  only" variant (surfaces and outlines from `system_neutral*`, every accent
+  fixed) was sketched too and not taken: barely visible, Android 12+ only.
+  Don't add `DynamicColors.applyToActivitiesIfAvailable`; if the greys-only
+  variant is ever wanted, it is an opt-in, regular screens only, never the
+  private or Vault themes, and never `MaterialColors.harmonize` on the coral.
+- **A spinner reads `?attr/progressInk`** (`@color/progress_indicator` in
+  `Theme.FireDown`, `incognito_primary` in the Vault theme and the incognito
+  overlay), the spinner twin of `brandInk`: the list loading state
+  (`recycler_loading_layout`) and the Captured sheet's scanning spinner
+  (`menu_progress_action`). Defined beside every `brandInk`; a layout read
+  under `Theme.FireDown.Play` (the player, the image viewer) has neither and
+  takes `@color/progress_indicator` directly. Every spinner is a
+  `CircularProgressIndicator`; no platform `ProgressBar` is left in a layout.
 - **`colorPrimaryContainer` must NOT be retoned. This was attempted and
   REVERTED after it visibly broke the app.** The hero download FAB
   (`fragment_browser.xml`, `Widget.Material3.FloatingActionButton.Primary`)
