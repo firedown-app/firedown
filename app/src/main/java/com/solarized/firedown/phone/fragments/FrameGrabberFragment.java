@@ -20,7 +20,7 @@ import androidx.media3.common.MediaItem;
 import androidx.media3.common.Player;
 import androidx.media3.common.util.UnstableApi;
 import androidx.media3.datasource.DataSource;
-import androidx.media3.datasource.FileDataSource;
+import androidx.media3.datasource.DefaultDataSource;
 import androidx.media3.exoplayer.ExoPlayer;
 import androidx.media3.exoplayer.source.MediaSource;
 import androidx.media3.exoplayer.source.ProgressiveMediaSource;
@@ -35,6 +35,7 @@ import com.google.android.material.snackbar.Snackbar;
 import com.solarized.firedown.IntentActions;
 import com.solarized.firedown.Keys;
 import com.solarized.firedown.R;
+import com.solarized.firedown.data.RestoredFileAccess;
 import com.solarized.firedown.data.entity.DownloadEntity;
 import com.solarized.firedown.manager.tasks.TaskManager;
 import com.solarized.firedown.utils.FragmentArgs;
@@ -137,16 +138,25 @@ public class FrameGrabberFragment extends BaseFocusFragment {
         mExoPlayer = new ExoPlayer.Builder(requireContext()).build();
         mPlayerView.setPlayer(mExoPlayer);
 
-        DataSource.Factory dataSourceFactory = new FileDataSource.Factory();
+        // DefaultDataSource: reads a file:// uri through FileDataSource as
+        // before, and also the content:// one below.
+        DataSource.Factory dataSourceFactory = new DefaultDataSource.Factory(requireContext());
         ExtractorsFactory extractorsFactory = new DefaultExtractorsFactory()
                 .setConstantBitrateSeekingEnabled(true)
                 .setConstantBitrateSeekingAlwaysEnabled(true);
 
+        // A restored file this install doesn't own EACCES-es on its path; its
+        // content:// uri under the restore grant opens (RestoredFileAccess).
         // Uri.fromFile, never Uri.parse(filePath) — parse() reads the raw path
         // as an already-encoded uri, so a '%' in the filename decodes into
         // U+FFFD and the source open fails on an existing file (the
         // MediaViewerFragment bug, same line shape). See its comment.
-        MediaItem mediaItem = MediaItem.fromUri(Uri.fromFile(new File(mDownloadEntity.getFilePath())));
+        String filePath = mDownloadEntity.getFilePath();
+        Uri uri = RestoredFileAccess.openableUri(requireContext(), filePath);
+        if (uri == null) {
+            uri = Uri.fromFile(new File(filePath));
+        }
+        MediaItem mediaItem = MediaItem.fromUri(uri);
         MediaSource source = new ProgressiveMediaSource.Factory(dataSourceFactory, extractorsFactory)
                 .createMediaSource(mediaItem);
 

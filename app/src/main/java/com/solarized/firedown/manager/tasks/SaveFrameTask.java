@@ -2,9 +2,11 @@ package com.solarized.firedown.manager.tasks;
 
 import android.graphics.Bitmap;
 import android.media.MediaMetadataRetriever;
+import android.os.ParcelFileDescriptor;
 import android.util.Log;
 
 import com.solarized.firedown.data.Download;
+import com.solarized.firedown.data.RestoredFileAccess;
 import com.solarized.firedown.data.TaskEvent;
 import com.solarized.firedown.data.entity.DownloadEntity;
 import com.solarized.firedown.data.repository.DownloadDataRepository;
@@ -126,11 +128,13 @@ public class SaveFrameTask extends TaskRunnable {
         }
     }
 
-    /** Full-resolution frame at {@code posMs}; FFmpeg fallback at pos 0. */
+    /** Full-resolution frame at {@code posMs}; FFmpeg fallback at pos 0.
+     *  A restored file this install doesn't own EACCES-es on its path, so
+     *  both readers open it through the restore grant (RestoredFileAccess). */
     private Bitmap grabFrame(String filePath, long posMs) {
         MediaMetadataRetriever retriever = new MediaMetadataRetriever();
         try {
-            retriever.setDataSource(filePath);
+            RestoredFileAccess.setDataSource(mTaskManager, retriever, filePath);
             Bitmap bmp = retriever.getFrameAtTime(posMs * 1000L,
                     MediaMetadataRetriever.OPTION_CLOSEST_SYNC);
             if (bmp != null) return bmp;
@@ -142,14 +146,25 @@ public class SaveFrameTask extends TaskRunnable {
         }
 
         FFmpegThumbnailer thumb = new FFmpegThumbnailer();
+        ParcelFileDescriptor pfd = null;
         try {
-            if (thumb.setDataSource(filePath, null) < 0) return null;
+            // The thumbnailer reads the descriptor until release.
+            if (!new File(filePath).canRead()) {
+                pfd = RestoredFileAccess.openReadOnly(mTaskManager, filePath);
+            }
+            int err = pfd != null
+                    ? thumb.setDataSource(pfd.getFileDescriptor(), null)
+                    : thumb.setDataSource(filePath, null);
+            if (err < 0) return null;
             return thumb.getBitmap(0L);
         } catch (Throwable t) {
             Log.e(TAG, "FFmpegThumbnailer fallback failed", t);
             return null;
         } finally {
             try { thumb.release(); } catch (Throwable ignored) { }
+            if (pfd != null) {
+                try { pfd.close(); } catch (Throwable ignored) { }
+            }
         }
     }
 

@@ -1,6 +1,7 @@
 package com.solarized.firedown.data;
 
 import android.content.Context;
+import android.media.MediaMetadataRetriever;
 import android.net.Uri;
 import android.os.Environment;
 import android.os.ParcelFileDescriptor;
@@ -15,6 +16,10 @@ import com.solarized.firedown.BuildConfig;
 
 import java.io.File;
 import java.io.FileNotFoundException;
+import java.io.FileOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
 
 /**
  * Read access to RESTORED download files that this install does NOT own.
@@ -118,6 +123,94 @@ public final class RestoredFileAccess {
             }
         }
         return 0;
+    }
+
+    /**
+     * Point a {@link MediaMetadataRetriever} at a download's file: by path when
+     * this install can read it (unchanged for owned files), else through the
+     * restore grant's descriptor. The retriever dups the descriptor, so it is
+     * closed here. Throws {@link IllegalArgumentException}, as
+     * {@code setDataSource(String)} does, when neither opens.
+     */
+    public static void setDataSource(@NonNull Context context,
+                                     @NonNull MediaMetadataRetriever retriever,
+                                     @Nullable String absPath) {
+        if (TextUtils.isEmpty(absPath)) {
+            throw new IllegalArgumentException("no path");
+        }
+        if (new File(absPath).canRead()) {
+            retriever.setDataSource(absPath);
+            return;
+        }
+        ParcelFileDescriptor pfd = openReadOnly(context, absPath);
+        if (pfd == null) {
+            throw new IllegalArgumentException("no access to " + absPath);
+        }
+        try {
+            retriever.setDataSource(pfd.getFileDescriptor());
+        } finally {
+            try {
+                pfd.close();
+            } catch (IOException ignored) {
+                // The retriever holds its own dup.
+            }
+        }
+    }
+
+    /**
+     * A path native code can open for a download: the file itself when this
+     * install can read it, else a private copy in {@code scratchDir} made
+     * through the restore grant (for native readers that take only a path,
+     * such as the GIF maker). The caller deletes the copy when it differs from
+     * {@code absPath}. Returns {@code null} when neither works.
+     */
+    @Nullable
+    public static String readablePath(@NonNull Context context, @Nullable String absPath,
+                                      @NonNull File scratchDir) {
+        if (TextUtils.isEmpty(absPath)) {
+            return null;
+        }
+        if (new File(absPath).canRead()) {
+            return absPath;
+        }
+        ParcelFileDescriptor pfd = openReadOnly(context, absPath);
+        if (pfd == null) {
+            return null;
+        }
+        if (!scratchDir.isDirectory() && !scratchDir.mkdirs()) {
+            closeQuietly(pfd);
+            return null;
+        }
+        // Keep the extension: the native demuxer probes by content, but a
+        // matching name costs nothing and helps a format it can't sniff.
+        String name = new File(absPath).getName();
+        int dot = name.lastIndexOf('.');
+        String ext = dot >= 0 ? name.substring(dot) : "";
+        File copy = new File(scratchDir, "restored-" + System.nanoTime() + ext);
+        try (InputStream in = new ParcelFileDescriptor.AutoCloseInputStream(pfd);
+             OutputStream out = new FileOutputStream(copy)) {
+            byte[] buffer = new byte[256 * 1024];
+            int n;
+            while ((n = in.read(buffer)) > 0) {
+                out.write(buffer, 0, n);
+            }
+            return copy.getAbsolutePath();
+        } catch (IOException e) {
+            if (BuildConfig.DEBUG) {
+                Log.d(TAG, "readablePath: copy failed", e);
+            }
+            //noinspection ResultOfMethodCallIgnored
+            copy.delete();
+            return null;
+        }
+    }
+
+    private static void closeQuietly(@NonNull ParcelFileDescriptor pfd) {
+        try {
+            pfd.close();
+        } catch (IOException ignored) {
+            // Nothing to do.
+        }
     }
 
     /**

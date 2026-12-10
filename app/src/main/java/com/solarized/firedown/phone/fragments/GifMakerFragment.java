@@ -1,5 +1,6 @@
 package com.solarized.firedown.phone.fragments;
 
+import android.content.Context;
 import android.content.Intent;
 import android.graphics.Bitmap;
 import android.media.MediaMetadataRetriever;
@@ -7,6 +8,7 @@ import android.net.Uri;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.ParcelFileDescriptor;
 import android.util.Log;
 import android.view.LayoutInflater;
 import android.view.View;
@@ -23,7 +25,7 @@ import androidx.media3.common.MediaItem;
 import androidx.media3.common.Player;
 import androidx.media3.common.util.UnstableApi;
 import androidx.media3.datasource.DataSource;
-import androidx.media3.datasource.FileDataSource;
+import androidx.media3.datasource.DefaultDataSource;
 import androidx.media3.exoplayer.ExoPlayer;
 import androidx.media3.exoplayer.source.MediaSource;
 import androidx.media3.exoplayer.source.ProgressiveMediaSource;
@@ -39,6 +41,7 @@ import com.solarized.firedown.IntentActions;
 import com.solarized.firedown.Keys;
 import com.solarized.firedown.R;
 import com.solarized.firedown.ffmpegutils.FFmpegThumbnailer;
+import com.solarized.firedown.data.RestoredFileAccess;
 import com.solarized.firedown.data.entity.DownloadEntity;
 import com.solarized.firedown.ffmpegutils.FFmpegGifMaker;
 import com.solarized.firedown.manager.tasks.TaskManager;
@@ -102,6 +105,8 @@ public class GifMakerFragment extends BaseFocusFragment {
     /* Set on onDestroy so the worker thread doesn't post results back
      * into a torn-down view. */
     private volatile boolean mDestroyed;
+    /* For the thumbnail worker, which can outlive the fragment's attach. */
+    private Context mAppContext;
 
     /* The slots the strip asked for and the ones already tried. The worker
      * takes the next untried slot of the asked range, so a scroll is
@@ -145,6 +150,7 @@ public class GifMakerFragment extends BaseFocusFragment {
     @Override
     public void onCreate(@Nullable Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        mAppContext = requireContext().getApplicationContext();
 
         mDownloadEntity = FragmentArgs.parcelable(
                 this, Keys.ITEM_ID, DownloadEntity.class);
@@ -215,16 +221,27 @@ public class GifMakerFragment extends BaseFocusFragment {
         mExoPlayer = new ExoPlayer.Builder(requireContext()).build();
         mPlayerView.setPlayer(mExoPlayer);
 
-        DataSource.Factory dataSourceFactory = new FileDataSource.Factory();
+        // DefaultDataSource: reads a file:// uri through FileDataSource as
+        // before, and also the content:// one below.
+        DataSource.Factory dataSourceFactory = new DefaultDataSource.Factory(requireContext());
         ExtractorsFactory extractorsFactory = new DefaultExtractorsFactory()
                 .setConstantBitrateSeekingEnabled(true)
                 .setConstantBitrateSeekingAlwaysEnabled(true);
 
+        // A restored file this install doesn't own EACCES-es on its path; its
+        // content:// uri under the restore grant opens (RestoredFileAccess).
+        // The filmstrip waits on this player's duration, so a failed open
+        // here also left the strip empty.
         // Uri.fromFile, never Uri.parse(filePath) — parse() reads the raw path
         // as an already-encoded uri, so a '%' in the filename decodes into
         // U+FFFD and the source open fails on an existing file (the
         // MediaViewerFragment bug, same line shape). See its comment.
-        MediaItem mediaItem = MediaItem.fromUri(Uri.fromFile(new File(mDownloadEntity.getFilePath())));
+        String filePath = mDownloadEntity.getFilePath();
+        Uri uri = RestoredFileAccess.openableUri(requireContext(), filePath);
+        if (uri == null) {
+            uri = Uri.fromFile(new File(filePath));
+        }
+        MediaItem mediaItem = MediaItem.fromUri(uri);
         MediaSource source = new ProgressiveMediaSource.Factory(dataSourceFactory, extractorsFactory)
                 .createMediaSource(mediaItem);
 
@@ -400,7 +417,8 @@ public class GifMakerFragment extends BaseFocusFragment {
     private @Nullable MediaMetadataRetriever openRetriever(String filePath) {
         MediaMetadataRetriever retriever = new MediaMetadataRetriever();
         try {
-            retriever.setDataSource(filePath);
+            // By descriptor for a restored file this install doesn't own.
+            RestoredFileAccess.setDataSource(mAppContext, retriever, filePath);
             return retriever;
         } catch (Throwable t) {
             Log.w(TAG, "MediaMetadataRetriever can't open the file", t);
@@ -484,8 +502,16 @@ public class GifMakerFragment extends BaseFocusFragment {
     private @Nullable Bitmap extractWithFFmpegThumbnailer(String filePath) {
         FFmpegThumbnailer thumb =
                 new FFmpegThumbnailer();
+        ParcelFileDescriptor pfd = null;
         try {
-            int err = thumb.setDataSource(filePath, null);
+            // A restored file this install doesn't own: read it through the
+            // restore grant's descriptor, kept open until release.
+            if (!new File(filePath).canRead()) {
+                pfd = RestoredFileAccess.openReadOnly(mAppContext, filePath);
+            }
+            int err = pfd != null
+                    ? thumb.setDataSource(pfd.getFileDescriptor(), null)
+                    : thumb.setDataSource(filePath, null);
             if (err < 0) {
                 Log.w(TAG, "FFmpegThumbnailer setDataSource failed: " + err);
                 return null;
@@ -501,6 +527,9 @@ public class GifMakerFragment extends BaseFocusFragment {
             return null;
         } finally {
             try { thumb.release(); } catch (Throwable ignored) { }
+            if (pfd != null) {
+                try { pfd.close(); } catch (Throwable ignored) { }
+            }
         }
     }
 

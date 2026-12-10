@@ -3,6 +3,7 @@ package com.solarized.firedown.manager.tasks;
 import android.util.Log;
 
 import com.solarized.firedown.data.Download;
+import com.solarized.firedown.data.RestoredFileAccess;
 import com.solarized.firedown.data.TaskEvent;
 import com.solarized.firedown.data.entity.DownloadEntity;
 import com.solarized.firedown.data.repository.DownloadDataRepository;
@@ -43,6 +44,10 @@ public class GifMakerTask extends TaskRunnable implements FFmpegListener {
         final ArrayList<DownloadEntity> mQueueList = getQueueList();
 
         File outFile = null;
+
+        /* A private copy of the source when this install can't read it by
+         * path; deleted when the task ends. */
+        File stagedCopy = null;
 
         DownloadEntity mDownloadEntity = null;
 
@@ -110,7 +115,29 @@ public class GifMakerTask extends TaskRunnable implements FFmpegListener {
                 return;
             }
 
-            int ret = mFFmpegGifMaker.start(filePath, outFile.getAbsolutePath(),
+            /* After a reinstall the app doesn't own a restored file in the
+             * public Download folder, so opening its path fails with EACCES.
+             * The native gif maker takes only a path, so read the file
+             * through the restore grant into a private copy
+             * (RestoredFileAccess). An own or readable file is used as is. */
+            String inputPath = RestoredFileAccess.readablePath(mTaskManager, filePath,
+                    new File(mTaskManager.getCacheDir(), "gif-input"));
+            if (inputPath == null) {
+                Log.w(TAG, "Source not readable: " + filePath);
+                mDownloadEntity.setFileStatus(Download.ERROR);
+                return;
+            }
+            if (!inputPath.equals(filePath)) {
+                stagedCopy = new File(inputPath);
+            }
+
+            if (isStopped()) {
+                Log.d(TAG, "Stopped while staging the source");
+                mDownloadEntity.setFileStatus(Download.ERROR);
+                return;
+            }
+
+            int ret = mFFmpegGifMaker.start(inputPath, outFile.getAbsolutePath(),
                     startMs, endMs, fps, width);
 
             if (ret < 0) {
@@ -161,6 +188,9 @@ public class GifMakerTask extends TaskRunnable implements FFmpegListener {
             if (mFFmpegGifMaker != null) {
                 mFFmpegGifMaker.stop();
                 mFFmpegGifMaker.free();
+            }
+            if (stagedCopy != null && !stagedCopy.delete()) {
+                Log.w(TAG, "Staged source copy not deleted: " + stagedCopy);
             }
             Log.d(TAG, "Finished");
         }
