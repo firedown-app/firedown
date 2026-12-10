@@ -14092,6 +14092,17 @@ here:
   `WebHistoryAdapter` still uses `getAbsoluteAdapterPosition()` — that's only
   safe because its fragment sets the adapter DIRECTLY (no `ConcatAdapter`); if
   you ever wrap it in a banner, switch it to the binding position FIRST.
+- **Tab cards are flat and tinted, list rows keep 8dp** (2026-12, sketched on the
+  "App refresh sketches" canvas, scope by Fable). The tab grid and tab list cards
+  (`fragment_tabs_item*.xml`) are `Widget.Material3.CardView.Filled`, 12dp corners,
+  on `colorSurfaceContainerHigh` (`BrowserTabsAdapter.mColorNormal`; incognito
+  already used its twin); the active tab is the 2dp `brandInk` stroke ALONE. They
+  were the last raised, shadowed cards in the app, and the faint wash on the
+  active card only muddied the tinted header. The preview stays edge to edge (an
+  inset preview with its own corners was sketched and dropped: it shrinks the
+  page). Moving the list rows from 8dp to 12dp was sketched and dropped too: a row
+  is transparent at rest, so its corner shows only on selection or a ripple, and
+  the two boards were indistinguishable.
 - **List-row selection chrome is shared across Downloads / Bookmarks / History /
   Captured / Backups / the tab ARCHIVE — keep them identical.** The pattern
   (Files-by-Google): the

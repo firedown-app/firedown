@@ -68,8 +68,6 @@ public class BrowserTabsAdapter extends GridListBaseAdapter<GeckoStateEntity, Re
     private final int mColorNormal;
     private final int mColorIncognitoNormal;
     private final int mColorSelected;
-    private final int mColorSelectedWash;
-    private final int mColorSelectedWashIncognito;
     private final int mSelectedStrokePx;
     private final RoundedCorners mRoundedCorners;
     private final RequestOptions mRequestOptions;
@@ -92,8 +90,11 @@ public class BrowserTabsAdapter extends GridListBaseAdapter<GeckoStateEntity, Re
         mList = enableGrid;
         mOnItemClickListener = onItemClickListener;
         mColorIncognitoNormal = IncognitoColors.getSurfaceContainerHigh(mContext, true);
+        // Flat cards on a tinted tone (surfaceContainerHigh, the incognito
+        // twin above): the raised, shadowed cards were the last elevated
+        // surface in the app, and a flat card needs the tint to read as one.
         mColorNormal = MaterialColors.getColor(mContext,
-                com.google.android.material.R.attr.colorSurfaceContainer, 0);
+                com.google.android.material.R.attr.colorSurfaceContainerHigh, 0);
         // The active tab's stroke is selection chrome — the same brandInk every
         // list's check and stroke use (SelectionStyling), so the light theme
         // gets the deeper coral that clears the 3:1 line floor on its page.
@@ -102,15 +103,11 @@ public class BrowserTabsAdapter extends GridListBaseAdapter<GeckoStateEntity, Re
         // no better accent for it), and the wash below composes over each
         // mode's own resting tone either way.
         mColorSelected = SelectionStyling.selectionInk(mContext);
-        // Active-tab chrome = coral STROKE + faint coral wash, NOT the old
-        // full-primaryContainer card fill. On-device review: the full wash
-        // turned the current tab into the loudest object on the screen and
-        // fought the coral FAB (worst on the purple incognito grid, where
-        // coral-on-purple vibrates). Selection should be findable, not
-        // loud — same SelectionStyling 20% wash the action-mode rows use,
-        // composed over each mode's own resting card tone.
-        mColorSelectedWash = SelectionStyling.washOver(mColorNormal, mColorSelected);
-        mColorSelectedWashIncognito = SelectionStyling.washOver(mColorIncognitoNormal, mColorSelected);
+        // Active-tab chrome = the coral STROKE alone. The old full
+        // primaryContainer fill made the current tab the loudest object on
+        // screen; a faint wash replaced it, and went too once the cards were
+        // flat and tinted: on the tinted header it only muddied the tone, and
+        // the stroke already says "you are here".
         mSelectedStrokePx = Math.round(2f * mContext.getResources().getDisplayMetrics().density);
         int mRoundedPixels = mContext.getResources().getDimensionPixelOffset(R.dimen.icon_rounded);
         mRoundedCorners = new RoundedCorners(mRoundedPixels);
@@ -335,19 +332,14 @@ public class BrowserTabsAdapter extends GridListBaseAdapter<GeckoStateEntity, Re
     }
 
     /**
-     * Active-tab chrome: a 2dp coral stroke + the 20% coral wash over the
-     * mode's resting card tone; inactive = resting tone, no stroke. Text
-     * and the close glyph stay onSurface in BOTH states — with the faint
-     * wash the surface is still effectively the mode's surface, and the
-     * stroke alone carries "you are here" (the old full-coral fill needed
-     * onPrimaryContainer text, which is what made it shout). Shared by the
-     * full bind and the PAYLOAD_ACTIVE partial bind so the two can't drift.
+     * Active-tab chrome: a 2dp coral stroke on the mode's resting card tone;
+     * inactive = no stroke. Text and the close glyph stay onSurface in both
+     * states. Shared by the full bind and the PAYLOAD_ACTIVE partial bind so
+     * the two can't drift.
      */
     private void applySelectionChrome(TabEntityViewHolderPhone holder,
                                       boolean active, boolean incognito) {
-        int restingColor = incognito ? mColorIncognitoNormal : mColorNormal;
-        int washColor = incognito ? mColorSelectedWashIncognito : mColorSelectedWash;
-        holder.item.setCardBackgroundColor(active ? washColor : restingColor);
+        holder.item.setCardBackgroundColor(incognito ? mColorIncognitoNormal : mColorNormal);
         holder.item.setStrokeColor(active ? mColorSelected : Color.TRANSPARENT);
         holder.item.setStrokeWidth(active ? mSelectedStrokePx : 0);
 

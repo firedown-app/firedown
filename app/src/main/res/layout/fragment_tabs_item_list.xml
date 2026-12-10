@@ -3,7 +3,7 @@
     xmlns:app="http://schemas.android.com/apk/res-auto"
     xmlns:tools="http://schemas.android.com/tools"
     android:id="@+id/tab_item"
-    style="@style/Widget.Material3.CardView.Elevated"
+    style="@style/Widget.Material3.CardView.Filled"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
     android:layout_marginStart="6dp"
@@ -11,7 +11,7 @@
     android:clickable="true"
     android:focusable="true"
     android:nextFocusRight="@id/tab_close"
-    app:cardCornerRadius="8dp"
+    app:cardCornerRadius="12dp"
     app:strokeColor="@color/transparent"
     app:strokeWidth="3.5dp">
 
