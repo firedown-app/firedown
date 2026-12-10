@@ -34,6 +34,7 @@ import com.google.android.material.snackbar.Snackbar;
 import com.solarized.firedown.IntentActions;
 import com.solarized.firedown.R;
 import com.solarized.firedown.StoragePaths;
+import com.solarized.firedown.data.RestoredFileAccess;
 import com.solarized.firedown.data.di.Qualifiers;
 import com.solarized.firedown.data.entity.DownloadEntity;
 import com.solarized.firedown.data.entity.MimeUsageEntity;
@@ -408,6 +409,11 @@ public class StorageFragment extends BaseFocusFragment {
         // the scan runs off-thread; a defensive copy keeps it independent of
         // any later cache update.
         final Set<String> lookup = new HashSet<>(keys);
+        final Context context = getContext();
+        if (context == null) {
+            return; // detached: no screen to fill
+        }
+        final Context appContext = context.getApplicationContext();
         mHeavyExecutor.execute(() -> {
             List<DownloadEntity> found = new ArrayList<>();
             for (DownloadEntity e : mRepository.getRegularFinishedSync()) {
@@ -418,8 +424,13 @@ public class StorageFragment extends BaseFocusFragment {
                 if (path == null) {
                     continue;
                 }
-                File file = new File(path);
-                if (file.isFile() && file.length() > 0) {
+                // A restored file this install doesn't own reads as absent
+                // through File.isFile()/length(); measure it through the
+                // restore grant (RestoredFileAccess) so it is listed too.
+                // Deleting goes through the download delete, which handles
+                // such files.
+                if (!new File(path).isDirectory()
+                        && RestoredFileAccess.length(appContext, path) > 0) {
                     found.add(e);
                 }
             }

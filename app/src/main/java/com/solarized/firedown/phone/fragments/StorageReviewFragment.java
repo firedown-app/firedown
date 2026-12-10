@@ -23,6 +23,7 @@ import com.google.android.material.button.MaterialButton;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 
 import com.solarized.firedown.R;
+import com.solarized.firedown.data.RestoredFileAccess;
 import com.solarized.firedown.data.di.Qualifiers;
 import com.solarized.firedown.data.entity.DownloadEntity;
 import com.solarized.firedown.data.repository.DownloadDataRepository;
@@ -210,6 +211,11 @@ public class StorageReviewFragment extends BaseFocusFragment {
 
     private void scan() {
         final int gen = ++mScanGen;
+        final Context context = getContext();
+        if (context == null) {
+            return; // detached: no screen to fill
+        }
+        final Context appContext = context.getApplicationContext();
         mHeavyExecutor.execute(() -> {
             List<DownloadEntity> rows = new ArrayList<>();
             for (DownloadEntity e : mRepository.getRegularFinishedSync()) {
@@ -217,8 +223,13 @@ public class StorageReviewFragment extends BaseFocusFragment {
                 if (path == null) {
                     continue;
                 }
-                File file = new File(path);
-                if (file.isFile() && file.length() > 0) {
+                // A restored file this install doesn't own reads as absent
+                // through File.isFile()/length(); measure it through the
+                // restore grant (RestoredFileAccess) so it is listed too.
+                // Deleting goes through the download delete, which handles
+                // such files.
+                if (!new File(path).isDirectory()
+                        && RestoredFileAccess.length(appContext, path) > 0) {
                     rows.add(e);
                 }
             }

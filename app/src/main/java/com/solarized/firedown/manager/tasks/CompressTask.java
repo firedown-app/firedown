@@ -3,6 +3,7 @@ package com.solarized.firedown.manager.tasks;
 import android.util.Log;
 
 import com.solarized.firedown.data.Download;
+import com.solarized.firedown.data.RestoredFileAccess;
 import com.solarized.firedown.data.TaskEvent;
 import com.solarized.firedown.data.entity.DownloadEntity;
 import com.solarized.firedown.data.repository.DownloadDataRepository;
@@ -13,9 +14,9 @@ import com.solarized.firedown.utils.Utils;
 
 import java.io.BufferedOutputStream;
 import java.io.File;
-import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.IOException;
+import java.io.InputStream;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.Set;
@@ -76,11 +77,12 @@ public class CompressTask extends TaskRunnable {
 
             // Total payload across every readable source — drives the
             // progress percentage, summed before we start writing.
+            // RestoredFileAccess: a restored file this install doesn't own
+            // reads as 0 through File.length().
             long totalLength = 0L;
             for (DownloadEntity entity : mQueueList) {
                 if (entity.getFilePath() == null) continue;
-                File f = new File(entity.getFilePath());
-                if (f.isFile()) totalLength += f.length();
+                totalLength += RestoredFileAccess.length(mTaskManager, entity.getFilePath());
             }
 
             outFile = ensureFilePath(Utils.changeExtension(firstPath, "zip"));
@@ -101,14 +103,21 @@ public class CompressTask extends TaskRunnable {
 
                     if (entity.getFilePath() == null) continue;
                     File inFile = new File(entity.getFilePath());
-                    if (!inFile.isFile()) {
+                    if (inFile.isDirectory()) {
+                        Log.w(TAG, "Skipping directory: " + entity.getFilePath());
+                        continue;
+                    }
+                    // By path when owned, else through the restore grant: a
+                    // restored file after a reinstall EACCES-es on its path.
+                    InputStream source = RestoredFileAccess.openInputStream(
+                            mTaskManager, entity.getFilePath());
+                    if (source == null) {
                         Log.w(TAG, "Skipping missing file: " + entity.getFilePath());
                         continue;
                     }
 
-                    zos.putNextEntry(new ZipEntry(uniqueName(usedNames, inFile.getName())));
-
-                    try (FileInputStream fis = new FileInputStream(inFile)) {
+                    try (InputStream fis = source) {
+                        zos.putNextEntry(new ZipEntry(uniqueName(usedNames, inFile.getName())));
                         int read;
                         while ((read = fis.read(buffer)) != -1) {
                             if (Thread.currentThread().isInterrupted() || isStopped()) {

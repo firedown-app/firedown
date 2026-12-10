@@ -12,6 +12,7 @@ import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.IOException;
+import java.io.InputStream;
 import java.util.ArrayList;
 
 public abstract class TaskRunnable implements Runnable {
@@ -86,8 +87,16 @@ public abstract class TaskRunnable implements Runnable {
      */
     protected boolean copyFile(File inFile, File outFile, byte[] buffer,
                                long[] written, long totalLength) throws IOException {
+        return copyFile(new FileInputStream(inFile), outFile, buffer, written, totalLength);
+    }
+
+    /** {@link #copyFile(File, File, byte[], long[], long)} from an open
+     *  stream, which this closes: a restored file read through the restore
+     *  grant (RestoredFileAccess). */
+    protected boolean copyFile(InputStream source, File outFile, byte[] buffer,
+                               long[] written, long totalLength) throws IOException {
         boolean copied = false;
-        try (FileInputStream in = new FileInputStream(inFile);
+        try (InputStream in = source;
              FileOutputStream out = new FileOutputStream(outFile)) {
             int read = in.read(buffer);
             while (read != -1) {

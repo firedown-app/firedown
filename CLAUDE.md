@@ -6478,16 +6478,24 @@ loaders (PFD + Uri) and `GlideHelper`/`ImageViewerFragment`'s raw-path loads
 (list/grid + viewer thumbnails), `MediaViewerFragment` (ExoPlayer via
 `DefaultDataSource` + the `MediaMetadataRetriever` aspect probe),
 `BaseFocusFragment.viewerUri` (text viewer / open-with) and `PlayerActivity`
-share, and the frame grabber and GIF maker: their ExoPlayer previews
+share; the frame grabber and GIF maker: their ExoPlayer previews
 (`DefaultDataSource` + `openableUri`), the filmstrip's and `SaveFrameTask`'s
 `MediaMetadataRetriever` (`RestoredFileAccess.setDataSource`, by descriptor),
 their `FFmpegThumbnailer` fallbacks (the `openReadOnly` descriptor, held until
-`release()`), and `GifMakerTask`, whose native gif maker takes only a path, so
-`readablePath` copies a foreign file into `cache/gif-input/` for the run
-(symptom before: ExoPlayer `FileDataSource` EACCES, empty filmstrip, no frame).
-NOT yet bridged — they still open the raw path and fail the same way on a
-restored file: `CompressTask`, `AudioEncodeTask`, `DecompressTask`,
-`InSafeTask` (`OutSafeTask` reads the app-private vault, unaffected). A new reader of a download's file goes through
+`release()`) (symptom before: ExoPlayer `FileDataSource` EACCES, empty
+filmstrip, no frame); and the file tasks. Native or `ZipFile` readers that
+take only a path get a private copy from `readablePath`, deleted when the task
+ends: `GifMakerTask` (`cache/gif-input/`), `AudioEncodeTask`
+(`cache/audio-input/`), `DecompressTask` (`cache/zip-input/`). `CompressTask`
+streams through `openInputStream`. `InSafeTask` reads through it too and
+deletes the public copy with `deleteViaGrant` BEFORE the row moves; when a
+read-only grant can't, it removes the vault copy and leaves the file where it
+was, so a "vault" file is never left readable in the public folder.
+`RenameFileDialog` falls back to `renameViaGrant` (the provider may adjust the
+name, so the path it reports is used). The storage screens measure with
+`RestoredFileAccess.length`, so restored files are listed; their delete is
+the normal download delete, which already handles these files.
+`OutSafeTask` reads the app-private vault, unaffected. A new reader of a download's file goes through
 `RestoredFileAccess`, never a bare `File`/path open. Scoped to non-vault entries on the player path so encrypted/safe
 playback is byte-identical. No new permission — it reuses the grant; a file on
 removable storage (not primary) or with no grant still falls back to "no

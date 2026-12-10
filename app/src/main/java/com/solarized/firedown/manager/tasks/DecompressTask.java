@@ -3,6 +3,7 @@ package com.solarized.firedown.manager.tasks;
 import android.util.Log;
 
 import com.solarized.firedown.data.Download;
+import com.solarized.firedown.data.RestoredFileAccess;
 import com.solarized.firedown.data.TaskEvent;
 import com.solarized.firedown.data.entity.DownloadEntity;
 import com.solarized.firedown.data.repository.DownloadDataRepository;
@@ -71,7 +72,18 @@ public class DecompressTask extends TaskRunnable {
         final String outDir = StoragePaths.getDownloadPath(mTaskManager);
         final byte[] buffer = new byte[BYTE_SIZE];
 
-        try (ZipFile zip = new ZipFile(new File(source.getFilePath()))) {
+        /* ZipFile needs a path it can open. After a reinstall the app
+         * doesn't own a restored archive in the public Download folder, so
+         * its path EACCES-es: read it through the restore grant into a
+         * private copy (RestoredFileAccess), deleted below. An owned or
+         * readable archive is used as is; null (no access at all) opens the
+         * raw path and fails as before. */
+        String zipPath = RestoredFileAccess.readablePath(mTaskManager, source.getFilePath(),
+                new File(mTaskManager.getCacheDir(), "zip-input"));
+        File stagedCopy = zipPath != null && !zipPath.equals(source.getFilePath())
+                ? new File(zipPath) : null;
+
+        try (ZipFile zip = new ZipFile(new File(zipPath != null ? zipPath : source.getFilePath()))) {
 
             // Total uncompressed payload across entries — drives progress.
             long totalLength = 0L;
@@ -136,6 +148,9 @@ public class DecompressTask extends TaskRunnable {
                 result = ServiceActions.EXTRACT;
             }
             deliverMessage(new TaskEvent.Finished(result, extracted));
+            if (stagedCopy != null && !stagedCopy.delete()) {
+                Log.w(TAG, "Staged archive copy not deleted: " + stagedCopy);
+            }
             Log.d(TAG, "Finished");
         }
     }

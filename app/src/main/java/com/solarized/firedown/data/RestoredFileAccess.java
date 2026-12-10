@@ -205,6 +205,87 @@ public final class RestoredFileAccess {
         }
     }
 
+    /**
+     * A stream over a download's file, by path when owned, else through the
+     * restore grant ({@link #openReadOnly}); {@code null} when neither opens.
+     * The caller closes it.
+     */
+    @Nullable
+    public static InputStream openInputStream(@NonNull Context context, @Nullable String absPath) {
+        ParcelFileDescriptor pfd = openReadOnly(context, absPath);
+        return pfd == null ? null : new ParcelFileDescriptor.AutoCloseInputStream(pfd);
+    }
+
+    /**
+     * Delete a foreign-owned restored file through the restore grant. True
+     * once the document is gone. False when the path isn't under the grant,
+     * or the grant is read-only (taken before write was requested), which
+     * throws a SecurityException; the caller decides what that means, since
+     * only the UI can ask for a write grant.
+     */
+    public static boolean deleteViaGrant(@NonNull Context context, @Nullable String absPath) {
+        Uri saf = safDocumentUri(context, absPath);
+        if (saf == null) {
+            return false;
+        }
+        try {
+            return DocumentsContract.deleteDocument(context.getContentResolver(), saf);
+        } catch (Exception e) {
+            if (BuildConfig.DEBUG) {
+                Log.d(TAG, "deleteViaGrant: failed for " + absPath, e);
+            }
+            return false;
+        }
+    }
+
+    /**
+     * Rename a foreign-owned restored file in place through the restore grant.
+     * Returns the file's new absolute path, which can differ from
+     * {@code newName} (the provider makes the name FAT-safe and unique in the
+     * folder, so it never replaces another file), or {@code null} when it
+     * couldn't (no grant, a read-only grant, outside the tree).
+     */
+    @Nullable
+    public static String renameViaGrant(@NonNull Context context, @Nullable String absPath,
+                                        @NonNull String newName) {
+        Uri saf = safDocumentUri(context, absPath);
+        if (saf == null) {
+            return null;
+        }
+        try {
+            Uri renamed = DocumentsContract.renameDocument(
+                    context.getContentResolver(), saf, newName);
+            // Null means the provider kept the same document id: nothing moved.
+            return renamed == null ? null : pathForDocumentId(DocumentsContract.getDocumentId(renamed));
+        } catch (Exception e) {
+            if (BuildConfig.DEBUG) {
+                Log.d(TAG, "renameViaGrant: failed for " + absPath, e);
+            }
+            return null;
+        }
+    }
+
+    /**
+     * The absolute path of a primary-storage document id
+     * ({@code primary:Download/Firedown/x.mp4}), the inverse of the mapping in
+     * {@link #safDocumentUri}, which only maps primary storage either.
+     */
+    @Nullable
+    private static String pathForDocumentId(@Nullable String docId) {
+        if (docId == null) {
+            return null;
+        }
+        int colon = docId.indexOf(':');
+        File externalRoot = Environment.getExternalStorageDirectory();
+        if (colon < 0 || externalRoot == null) {
+            return null;
+        }
+        String relative = docId.substring(colon + 1);
+        return TextUtils.isEmpty(relative)
+                ? externalRoot.getAbsolutePath()
+                : externalRoot.getAbsolutePath() + "/" + relative;
+    }
+
     private static void closeQuietly(@NonNull ParcelFileDescriptor pfd) {
         try {
             pfd.close();

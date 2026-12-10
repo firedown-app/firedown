@@ -20,6 +20,7 @@ import androidx.lifecycle.ViewModelProvider;
 
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import com.solarized.firedown.R;
+import com.solarized.firedown.data.RestoredFileAccess;
 import com.solarized.firedown.data.entity.DownloadEntity;
 import com.solarized.firedown.data.models.DownloadsViewModel;
 import com.solarized.firedown.ui.FocusEditText;
@@ -157,19 +158,34 @@ public class RenameFileDialog extends BaseDialogFragment implements TextWatcher 
                         mNavController.popBackStack();
                         return;
                     }
+                    File renamed = null;
                     if (file.renameTo(fileDest)) {
+                        renamed = fileDest;
+                    } else if (!file.canRead()) {
+                        // A restored file this install doesn't own (after a
+                        // reinstall) can't be renamed by path: rename it
+                        // through the restore grant (RestoredFileAccess). The
+                        // provider may adjust the name (FAT-safe, unique in
+                        // the folder), so take the path it reports.
+                        String newPath = RestoredFileAccess.renameViaGrant(
+                                mActivity, filePath, fileDest.getName());
+                        if (newPath != null) {
+                            renamed = new File(newPath);
+                        }
+                    }
+                    if (renamed != null) {
                         GalleryPublisher.forget(mActivity, filePath);
                         if (filePath.equals(mDownloadEntity.getFileImg())) {
-                            mDownloadEntity.setFileImg(fileDest.getPath());
+                            mDownloadEntity.setFileImg(renamed.getPath());
                         }
-                        String ext = FilenameUtils.getExtension(fileDest.getName());
+                        String ext = FilenameUtils.getExtension(renamed.getName());
                         if(!TextUtils.isEmpty(ext))
-                            mDownloadEntity.setFileMimeType(FileUriHelper.getMimeTypeFromFile(fileDest.getName()));
-                        mDownloadEntity.setFilePath(fileDest.getPath());
-                        mDownloadEntity.setFileName(fileDest.getName());
+                            mDownloadEntity.setFileMimeType(FileUriHelper.getMimeTypeFromFile(renamed.getName()));
+                        mDownloadEntity.setFilePath(renamed.getPath());
+                        mDownloadEntity.setFileName(renamed.getName());
                         mDownloadsViewModel.addDownload(mDownloadEntity);
                         if (!mDownloadEntity.isFileSafe()) {
-                            GalleryPublisher.publishIfEnabled(mActivity, fileDest.getPath(),
+                            GalleryPublisher.publishIfEnabled(mActivity, renamed.getPath(),
                                     mDownloadEntity.getFileMimeType());
                         }
                     }

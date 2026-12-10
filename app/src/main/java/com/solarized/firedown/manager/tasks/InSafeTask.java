@@ -5,6 +5,7 @@ import android.util.Log;
 
 
 import com.solarized.firedown.data.Download;
+import com.solarized.firedown.data.RestoredFileAccess;
 import com.solarized.firedown.data.TaskEvent;
 import com.solarized.firedown.data.entity.DownloadEntity;
 import com.solarized.firedown.data.repository.DownloadDataRepository;
@@ -16,6 +17,7 @@ import org.apache.commons.io.FileUtils;
 
 import java.io.File;
 import java.io.IOException;
+import java.io.InputStream;
 import java.util.ArrayList;
 
 public class InSafeTask extends TaskRunnable {
@@ -77,9 +79,20 @@ public class InSafeTask extends TaskRunnable {
 
                 outFile = ensureFilePath(outFile.getAbsolutePath());
 
+                /* After a reinstall the app doesn't own a restored file in
+                 * the public Download folder: reading or deleting it by path
+                 * fails with EACCES, so both go through the restore grant
+                 * (RestoredFileAccess). */
+                final boolean foreign = !inFile.canRead();
+                InputStream source = RestoredFileAccess.openInputStream(mTaskManager, filePath);
+                if (source == null) {
+                    Log.w(TAG, "source not readable: " + fileName);
+                    continue;
+                }
+
                 boolean copied;
                 try {
-                    copied = copyFile(inFile, outFile, buffer, written, totalLength);
+                    copied = copyFile(source, outFile, buffer, written, totalLength);
                 } catch (IOException e) {
                     // This file stays where it was; the rest still move.
                     Log.e(TAG, "copy failed: " + fileName, e);
@@ -91,6 +104,19 @@ public class InSafeTask extends TaskRunnable {
                     return;
                 }
 
+                /* A restored file's public copy goes through the grant, and
+                 * BEFORE the row moves. A read-only grant can't delete it,
+                 * and a "vault" file still sitting in the public folder is
+                 * worse than one not moved, so undo the copy and leave this
+                 * file where it was. */
+                if (foreign && !RestoredFileAccess.deleteViaGrant(mTaskManager, filePath)) {
+                    Log.w(TAG, "public copy not deletable, not moved: " + fileName);
+                    if (!outFile.delete()) {
+                        Log.w(TAG, "could not delete the vault copy: " + outFile);
+                    }
+                    continue;
+                }
+
                 entity.setFileSize(outFile.length());
                 entity.setFilePath(outFile.getAbsolutePath());
                 entity.setFileSafe(true);
@@ -99,10 +125,12 @@ public class InSafeTask extends TaskRunnable {
                 mDownloadRepository.addSync(entity);
                 moved++;
 
-                try {
-                    FileUtils.delete(inFile);
-                } catch (IOException e) {
-                    Log.e(TAG, "could not delete the public copy: " + filePath, e);
+                if (!foreign) {
+                    try {
+                        FileUtils.delete(inFile);
+                    } catch (IOException e) {
+                        Log.e(TAG, "could not delete the public copy: " + filePath, e);
+                    }
                 }
                 // Locked away: the gallery must forget the public copy at once,
                 // not when the system next rescans on its own.

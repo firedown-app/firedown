@@ -1,8 +1,6 @@
 package com.solarized.firedown.data.repository;
 
 import android.content.Context;
-import android.net.Uri;
-import android.provider.DocumentsContract;
 import android.util.Log;
 
 import androidx.lifecycle.LiveData;
@@ -547,20 +545,11 @@ public class DownloadDataRepository {
         // File.delete() failed. A restored entry points at a public file this
         // install no longer OWNS; delete it through the persisted SAF tree
         // grant (the same grant RestoredFileAccess reads foreign files through).
-        Uri saf = RestoredFileAccess.safDocumentUri(mContext, path);
-        if (saf != null) {
-            try {
-                if (DocumentsContract.deleteDocument(mContext.getContentResolver(), saf)) {
-                    Log.d(TAG, "Deleted file via SAF: " + path);
-                    return false;
-                }
-            } catch (Exception e) {
-                // SecurityException = the persisted grant is read-only (taken
-                // before write was requested); fall through to needs-grant.
-                if (BuildConfig.DEBUG) {
-                    Log.d(TAG, "SAF delete failed: " + path, e);
-                }
-            }
+        // A read-only grant (taken before write was requested) fails here and
+        // falls through to needs-grant.
+        if (RestoredFileAccess.deleteViaGrant(mContext, path)) {
+            Log.d(TAG, "Deleted file via SAF: " + path);
+            return false;
         }
         // Still here: the file exists and we couldn't remove it. A foreign file
         // in shared storage is fixable with a folder WRITE grant — signal the
