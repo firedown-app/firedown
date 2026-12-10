@@ -14667,6 +14667,30 @@ wiring is `BrowserMainActivity` + `BrowserFragment`'s PiP block.
   decided) and checks fullscreen too. With these fixes all ten pass on
   SM-A426B (Android 12).
   Not covered on a device: a content crash in PiP.
+- **Future, not started: GeckoView's own PiP API
+  (`PictureInPictureController`, experimental since GeckoView 160).** It is
+  the other model, desktop Firefox's: only the VIDEO goes to a window the
+  app owns, not the browser activity. The page (or the app, through
+  `session.getSessionPictureInPicture().request()`) asks; Gecko calls
+  `SessionPictureInPicture.Delegate.onEnterPictureInPicture(session,
+  placementToken)` (registered with `setPictureInPictureDelegate`); the app
+  opens a NEW `GeckoSession` built with
+  `GeckoSessionSettings.Builder.pictureInPictureToken(token)` in its own
+  small PiP activity, and Gecko clones the video into it. The source tab
+  stays behind in the browser, off screen, so `setKeepActive(true)` keeps
+  GeckoView's own surface-loss deactivation (`maybeSetActive(false)`) from
+  hiding it while the window shows its video (pages pause when hidden);
+  clear it when the window goes, and if that returns `true` (GeckoView
+  162+: a deactivation was skipped and won't be redone) call
+  `setActive(false)` yourself. `exit()` tells Gecko when the app closes the
+  window; `onExitPictureInPicture` is Gecko asking it to. It would give a
+  video-only window with the browser still usable behind it, and entry
+  from a non-fullscreen video. Not needed by the current design: the
+  activity PiP above keeps the SAME GeckoView showing the tab, whose
+  surface stays, so nothing deactivates it, and `setKeepActive` never
+  affects the app's own `setActive(false)` calls anyway. Adopting it means
+  re-doing the `PipSession` lifecycle work above for a second activity and
+  re-running the device test; check whether Fenix has moved to it first.
 
 ### Subtitles in the local player — side-loaded downloads, one sheet, add a file
 
