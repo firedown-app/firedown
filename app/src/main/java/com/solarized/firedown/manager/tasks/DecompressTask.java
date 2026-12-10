@@ -79,7 +79,7 @@ public class DecompressTask extends TaskRunnable {
          * readable archive is used as is; null (no access at all) opens the
          * raw path and fails as before. */
         String zipPath = RestoredFileAccess.readablePath(mTaskManager, source.getFilePath(),
-                new File(mTaskManager.getCacheDir(), "zip-input"));
+                new File(mTaskManager.getCacheDir(), "zip-input"), this::isStopped);
         File stagedCopy = zipPath != null && !zipPath.equals(source.getFilePath())
                 ? new File(zipPath) : null;
 

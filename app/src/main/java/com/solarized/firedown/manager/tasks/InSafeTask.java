@@ -81,9 +81,8 @@ public class InSafeTask extends TaskRunnable {
 
                 /* After a reinstall the app doesn't own a restored file in
                  * the public Download folder: reading or deleting it by path
-                 * fails with EACCES, so both go through the restore grant
+                 * fails with EACCES, so both fall back to the restore grant
                  * (RestoredFileAccess). */
-                final boolean foreign = !inFile.canRead();
                 InputStream source = RestoredFileAccess.openInputStream(mTaskManager, filePath);
                 if (source == null) {
                     Log.w(TAG, "source not readable: " + fileName);
@@ -104,12 +103,14 @@ public class InSafeTask extends TaskRunnable {
                     return;
                 }
 
-                /* A restored file's public copy goes through the grant, and
-                 * BEFORE the row moves. A read-only grant can't delete it,
-                 * and a "vault" file still sitting in the public folder is
-                 * worse than one not moved, so undo the copy and leave this
-                 * file where it was. */
-                if (foreign && !RestoredFileAccess.deleteViaGrant(mTaskManager, filePath)) {
+                /* The public copy goes BEFORE the row moves: by path, else
+                 * through the grant. Decided by trying, not by canRead(): a
+                 * restored file can be readable (READ_EXTERNAL_STORAGE on
+                 * Android 11-12) yet not deletable. When neither removes it
+                 * (a read-only grant, no grant), a "vault" file still sitting
+                 * in the public folder is worse than one not moved, so undo
+                 * the copy and leave this file where it was. */
+                if (!deletePublicCopy(inFile)) {
                     Log.w(TAG, "public copy not deletable, not moved: " + fileName);
                     if (!outFile.delete()) {
                         Log.w(TAG, "could not delete the vault copy: " + outFile);
@@ -125,13 +126,6 @@ public class InSafeTask extends TaskRunnable {
                 mDownloadRepository.addSync(entity);
                 moved++;
 
-                if (!foreign) {
-                    try {
-                        FileUtils.delete(inFile);
-                    } catch (IOException e) {
-                        Log.e(TAG, "could not delete the public copy: " + filePath, e);
-                    }
-                }
                 // Locked away: the gallery must forget the public copy at once,
                 // not when the system next rescans on its own.
                 GalleryPublisher.forget(mTaskManager, filePath);
@@ -144,5 +138,18 @@ public class InSafeTask extends TaskRunnable {
 
     }
 
+
+
+    /** Remove the source after its vault copy landed: by path, else through
+     *  the restore grant. True once it is gone. */
+    private boolean deletePublicCopy(File inFile) {
+        try {
+            FileUtils.delete(inFile);
+            return true;
+        } catch (IOException e) {
+            Log.d(TAG, "delete by path failed: " + inFile, e);
+        }
+        return RestoredFileAccess.deleteViaGrant(mTaskManager, inFile.getAbsolutePath());
+    }
 
 }

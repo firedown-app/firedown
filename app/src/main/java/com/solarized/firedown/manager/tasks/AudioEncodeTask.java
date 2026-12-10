@@ -112,7 +112,7 @@ public class AudioEncodeTask extends TaskRunnable implements FFmpegListener {
              * the restore grant into a private copy (RestoredFileAccess). An
              * own or readable file is used as is. */
             String inputPath = RestoredFileAccess.readablePath(mTaskManager, filePath,
-                    new File(mTaskManager.getCacheDir(), "audio-input"));
+                    new File(mTaskManager.getCacheDir(), "audio-input"), this::isStopped);
             if (inputPath == null) {
                 Log.w(TAG, "Source not readable: " + filePath);
                 mDownloadEntity.setFileStatus(Download.ERROR);

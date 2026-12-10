@@ -150,6 +150,13 @@ public class RenameFileDialog extends BaseDialogFragment implements TextWatcher 
                         folder = new File(StoragePaths.getDownloadPath(mActivity));
                     }
                     File fileDest = new File(folder, filename);
+                    if (fileDest.getName().equals(file.getName())) {
+                        // Unchanged: nothing to do. (Through the grant the
+                        // provider would make the name unique against the
+                        // file itself and rename it to "name (1)".)
+                        mNavController.popBackStack();
+                        return;
+                    }
                     if (fileDest.exists() && !sameFile(file, fileDest)) {
                         // rename(2) replaces its target: another download's
                         // file would be destroyed and two rows share one file.
@@ -161,12 +168,16 @@ public class RenameFileDialog extends BaseDialogFragment implements TextWatcher 
                     File renamed = null;
                     if (file.renameTo(fileDest)) {
                         renamed = fileDest;
-                    } else if (!file.canRead()) {
+                    } else if (RestoredFileAccess.isSharedStoragePath(filePath)
+                            && !fileDest.getName().equalsIgnoreCase(file.getName())) {
                         // A restored file this install doesn't own (after a
-                        // reinstall) can't be renamed by path: rename it
-                        // through the restore grant (RestoredFileAccess). The
-                        // provider may adjust the name (FAT-safe, unique in
-                        // the folder), so take the path it reports.
+                        // reinstall) can't be renamed by path, even when it
+                        // is readable: rename it through the restore grant
+                        // (RestoredFileAccess). The provider may adjust the
+                        // name (FAT-safe, unique in the folder), so take the
+                        // path it reports. Not for a case-only change: shared
+                        // storage ignores case, so the provider would see the
+                        // file's own name as taken and add " (1)".
                         String newPath = RestoredFileAccess.renameViaGrant(
                                 mActivity, filePath, fileDest.getName());
                         if (newPath != null) {

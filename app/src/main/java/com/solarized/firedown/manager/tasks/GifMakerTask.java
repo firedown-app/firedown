@@ -121,7 +121,7 @@ public class GifMakerTask extends TaskRunnable implements FFmpegListener {
              * through the restore grant into a private copy
              * (RestoredFileAccess). An own or readable file is used as is. */
             String inputPath = RestoredFileAccess.readablePath(mTaskManager, filePath,
-                    new File(mTaskManager.getCacheDir(), "gif-input"));
+                    new File(mTaskManager.getCacheDir(), "gif-input"), this::isStopped);
             if (inputPath == null) {
                 Log.w(TAG, "Source not readable: " + filePath);
                 mDownloadEntity.setFileStatus(Download.ERROR);

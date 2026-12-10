@@ -20,6 +20,7 @@ import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.util.function.BooleanSupplier;
 
 /**
  * Read access to RESTORED download files that this install does NOT own.
@@ -162,11 +163,14 @@ public final class RestoredFileAccess {
      * install can read it, else a private copy in {@code scratchDir} made
      * through the restore grant (for native readers that take only a path,
      * such as the GIF maker). The caller deletes the copy when it differs from
-     * {@code absPath}. Returns {@code null} when neither works.
+     * {@code absPath}. Returns {@code null} when neither works, when the copy
+     * wouldn't fit, or when {@code cancelled} turns true mid-copy (polled per
+     * buffer, so a cancel on a multi-GB file doesn't wait for the whole copy).
      */
     @Nullable
     public static String readablePath(@NonNull Context context, @Nullable String absPath,
-                                      @NonNull File scratchDir) {
+                                      @NonNull File scratchDir,
+                                      @Nullable BooleanSupplier cancelled) {
         if (TextUtils.isEmpty(absPath)) {
             return null;
         }
@@ -181,6 +185,13 @@ public final class RestoredFileAccess {
             closeQuietly(pfd);
             return null;
         }
+        sweepStaleCopies(scratchDir);
+        long size = pfd.getStatSize();
+        if (size > 0 && scratchDir.getUsableSpace() < size + COPY_SPACE_MARGIN_BYTES) {
+            Log.w(TAG, "readablePath: no room for a " + size + " byte copy");
+            closeQuietly(pfd);
+            return null;
+        }
         // Keep the extension: the native demuxer probes by content, but a
         // matching name costs nothing and helps a format it can't sniff.
         String name = new File(absPath).getName();
@@ -192,6 +203,12 @@ public final class RestoredFileAccess {
             byte[] buffer = new byte[256 * 1024];
             int n;
             while ((n = in.read(buffer)) > 0) {
+                if (cancelled != null && cancelled.getAsBoolean()) {
+                    out.close();
+                    //noinspection ResultOfMethodCallIgnored
+                    copy.delete();
+                    return null;
+                }
                 out.write(buffer, 0, n);
             }
             return copy.getAbsolutePath();
@@ -284,6 +301,25 @@ public final class RestoredFileAccess {
         return TextUtils.isEmpty(relative)
                 ? externalRoot.getAbsolutePath()
                 : externalRoot.getAbsolutePath() + "/" + relative;
+    }
+
+    /** Headroom left free beside a staged copy. */
+    private static final long COPY_SPACE_MARGIN_BYTES = 64L * 1024 * 1024;
+    /** A staged copy older than this outlived its task (a process kill
+     *  skipped the task's own delete); no task reads one for this long. */
+    private static final long STALE_COPY_MS = 24L * 60 * 60 * 1000;
+
+    private static void sweepStaleCopies(@NonNull File scratchDir) {
+        File[] files = scratchDir.listFiles();
+        if (files == null) {
+            return;
+        }
+        long cutoff = System.currentTimeMillis() - STALE_COPY_MS;
+        for (File f : files) {
+            if (f.isFile() && f.lastModified() < cutoff && !f.delete()) {
+                Log.w(TAG, "sweepStaleCopies: could not delete " + f);
+            }
+        }
     }
 
     private static void closeQuietly(@NonNull ParcelFileDescriptor pfd) {

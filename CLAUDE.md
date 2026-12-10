@@ -6486,13 +6486,20 @@ their `FFmpegThumbnailer` fallbacks (the `openReadOnly` descriptor, held until
 filmstrip, no frame); and the file tasks. Native or `ZipFile` readers that
 take only a path get a private copy from `readablePath`, deleted when the task
 ends: `GifMakerTask` (`cache/gif-input/`), `AudioEncodeTask`
-(`cache/audio-input/`), `DecompressTask` (`cache/zip-input/`). `CompressTask`
-streams through `openInputStream`. `InSafeTask` reads through it too and
-deletes the public copy with `deleteViaGrant` BEFORE the row moves; when a
-read-only grant can't, it removes the vault copy and leaves the file where it
-was, so a "vault" file is never left readable in the public folder.
-`RenameFileDialog` falls back to `renameViaGrant` (the provider may adjust the
-name, so the path it reports is used). The storage screens measure with
+(`cache/audio-input/`), `DecompressTask` (`cache/zip-input/`); the copy polls
+the task's `isStopped`, refuses when it wouldn't fit, and sweeps copies older
+than a day that a process kill left behind. `CompressTask` streams through
+`openInputStream`. `InSafeTask` reads through it too and removes the public
+copy BEFORE the row moves, by path, else `deleteViaGrant`; when neither can
+(read-only or no grant), it deletes the vault copy and leaves the file where
+it was, so a "vault" file is never left readable in the public folder.
+Decide write access by TRYING, never by `canRead()`: on Android 11-12 with
+`READ_EXTERNAL_STORAGE` a restored file is readable yet not deletable or
+renamable. `RenameFileDialog` falls back to `renameViaGrant` on a
+shared-storage path (the provider may adjust the name, so the path it reports
+is used); an unchanged name does nothing, and a case-only change skips the
+grant, since the provider would see the file's own name as taken and add
+" (1)". The storage screens measure with
 `RestoredFileAccess.length`, so restored files are listed; their delete is
 the normal download delete, which already handles these files.
 `OutSafeTask` reads the app-private vault, unaffected. A new reader of a download's file goes through
