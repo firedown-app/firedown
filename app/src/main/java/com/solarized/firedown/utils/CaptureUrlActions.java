@@ -84,8 +84,8 @@ public final class CaptureUrlActions {
     }
 
     /** Copies one URL. */
-    public static void copy(Context context, String url) {
-        copy(context, List.of(url));
+    public static void copy(View anchor, String url) {
+        copy(anchor, List.of(url));
     }
 
     /**
