@@ -47,69 +47,69 @@ public final class UpdateApkVerifier {
     }
 
     /**
-     * True iff the downloaded APK is signed by the same key(s) as the
-     * currently installed app. Moved verbatim from the old in-worker OkHttp
-     * download path.
+     * True iff Android would accept the downloaded APK as an update of the
+     * installed app: the same signer(s), or a signer that rotated from the
+     * installed one with APK Signature Scheme v3 (the rule is
+     * {@link UpdateSignerPolicy#accepts}). Trust stays anchored to the
+     * installed app's own certificate; nothing is pinned.
      */
     public static boolean verifySignature(Context context, File apk) {
         try {
             PackageManager pm = context.getPackageManager();
             String installedPackage = context.getPackageName();
-            Signature[] downloaded;
-            Signature[] installed;
 
             if (BuildUtils.hasAndroidP()) {
                 PackageInfo dl = pm.getPackageArchiveInfo(apk.getAbsolutePath(),
                         PackageManager.GET_SIGNING_CERTIFICATES);
                 PackageInfo cur = pm.getPackageInfo(installedPackage,
                         PackageManager.GET_SIGNING_CERTIFICATES);
-                if (dl == null || dl.signingInfo == null || cur.signingInfo == null) {
+                if (dl == null || dl.signingInfo == null || cur == null || cur.signingInfo == null) {
                     return false;
                 }
-
                 SigningInfo dlInfo = dl.signingInfo;
                 SigningInfo curInfo = cur.signingInfo;
-                downloaded = dlInfo.hasMultipleSigners()
-                        ? dlInfo.getApkContentsSigners()
-                        : dlInfo.getSigningCertificateHistory();
-                installed = curInfo.hasMultipleSigners()
-                        ? curInfo.getApkContentsSigners()
-                        : curInfo.getSigningCertificateHistory();
-            } else {
-                @SuppressWarnings("deprecation")
-                PackageInfo dl = pm.getPackageArchiveInfo(apk.getAbsolutePath(),
-                        PackageManager.GET_SIGNATURES);
-                @SuppressWarnings("deprecation")
-                PackageInfo cur = pm.getPackageInfo(installedPackage,
-                        PackageManager.GET_SIGNATURES);
-                if (dl == null) {
-                    return false;
-                }
-                downloaded = dl.signatures;
-                installed = cur.signatures;
+                // getApkContentsSigners() is the current signer set (one
+                // signer: the rotated-to key); getSigningCertificateHistory()
+                // adds the lineage behind it and is null with several signers.
+                return UpdateSignerPolicy.accepts(
+                        toBytes(curInfo.getApkContentsSigners()), curInfo.hasMultipleSigners(),
+                        toBytes(dlInfo.getApkContentsSigners()),
+                        dlInfo.hasMultipleSigners() ? null : toBytes(dlInfo.getSigningCertificateHistory()),
+                        dlInfo.hasMultipleSigners());
             }
 
-            if (downloaded == null || installed == null
-                    || downloaded.length == 0 || installed.length == 0) {
+            // Android 8.0/8.1: no key rotation, the v1/v2 signers are all
+            // there is. They stand for the history too, so the rule is an
+            // exact match.
+            @SuppressWarnings("deprecation")
+            PackageInfo dl = pm.getPackageArchiveInfo(apk.getAbsolutePath(),
+                    PackageManager.GET_SIGNATURES);
+            @SuppressWarnings("deprecation")
+            PackageInfo cur = pm.getPackageInfo(installedPackage,
+                    PackageManager.GET_SIGNATURES);
+            if (dl == null || cur == null) {
                 return false;
             }
-
-            for (Signature d : downloaded) {
-                boolean matched = false;
-                for (Signature i : installed) {
-                    if (d.equals(i)) {
-                        matched = true;
-                        break;
-                    }
-                }
-                if (!matched) {
-                    return false;
-                }
-            }
-            return true;
+            byte[][] downloaded = toBytes(dl.signatures);
+            byte[][] installed = toBytes(cur.signatures);
+            boolean dlMultiple = downloaded != null && downloaded.length > 1;
+            boolean curMultiple = installed != null && installed.length > 1;
+            return UpdateSignerPolicy.accepts(installed, curMultiple,
+                    downloaded, downloaded, dlMultiple);
         } catch (Exception e) {
             Log.e(TAG, "Signature verification failed", e);
             return false;
         }
+    }
+
+    private static byte[][] toBytes(Signature[] signatures) {
+        if (signatures == null) {
+            return null;
+        }
+        byte[][] out = new byte[signatures.length][];
+        for (int i = 0; i < signatures.length; i++) {
+            out[i] = signatures[i] == null ? null : signatures[i].toByteArray();
+        }
+        return out;
     }
 }

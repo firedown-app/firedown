@@ -5558,6 +5558,27 @@ is **~75 MB**, the APK 205 MB.
   pending download as JSON (`UPDATE_DOWNLOAD_PLAN`, position included); a
   record from a build before plans (URL list + index) reads as an APK-only
   plan.
+- **The signature check follows Android's own rule, key rotation included**
+  (`UpdateApkVerifier.verifySignature` → `UpdateSignerPolicy.accepts`, pinned
+  by `UpdateSignerPolicyTest`): one signer → the installed app's CURRENT
+  signer must appear in the download's `getSigningCertificateHistory()`;
+  several signers → the two sets equal; one ↔ several refused. Through
+  1.2.13 it ran the other way (every certificate of the download had to be
+  the installed app's), which refused the first APK Signature Scheme
+  v3-rotated release on Android 13+ (API 28+ if the rotation targets it)
+  although Android would install it, so a key
+  rotation would have stranded every in-app user. Nothing is pinned: trust
+  is the installed app's own certificate. Never rotate with
+  `apksigner rotate --set-installed-data false`: Android would then refuse
+  an update this check accepts (the capability flags are hidden from apps).
+  A rollback the lineage allows is refused here, unlike Android. Only the
+  policy is unit-tested; before relying on a rotation, install an
+  `apksigner rotate` test APK over the app on an API 33+ device through the
+  in-app updater. This fix must be on most phones
+  BEFORE any rotated release ships (a phone runs its installed updater);
+  the decision on rotating the 2021 key (don't, for its subject fields:
+  the old certificate stays in every rotated APK for API 26–32 and in the
+  lineage) is the memo "Firedown signing certificate: rotate or not".
 - **Android only installs whole APKs, and nothing here is "live patching".**
   The patch is DATA that rebuilds a normal APK file before installation; that
   file goes through `UpdateInstaller` exactly as a downloaded one, and Android
