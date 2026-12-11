@@ -1,3 +1,10 @@
+## [1.2.14] - 2026-12-11
+
+- Updated the GeckoView browser engine to 162.0
+- Videos in cloud drive previews are captured
+- Files recovered from a backup work in every tool
+- The update notification opens the installer when Android asks for confirmation
+
 ## [1.2.13] - 2026-12-03
 
 - Updated the GeckoView browser engine to 161.0.20261130185826
